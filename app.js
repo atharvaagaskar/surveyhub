@@ -67,6 +67,7 @@ function renderAuth() {
   back.addEventListener('click', () => { signin = { step: 'closed', email: '' }; note(''); renderAuth(); });
   if (signin.step === 'email') {
     i.type = 'text'; i.placeholder = 'username'; i.autocapitalize = 'off'; i.autocomplete = 'username'; i.spellcheck = false; i.setAttribute('aria-label', 'Franklin username'); go.textContent = 'Email me a code';
+    i.size = 9; i.addEventListener('input', () => { i.size = Math.min(24, Math.max(9, i.value.length + 1)); });
     const full = () => i.value.trim().split('@')[0].toLowerCase() + DOMAIN;
     f.addEventListener('submit', async e => {
       e.preventDefault(); go.disabled = true;
