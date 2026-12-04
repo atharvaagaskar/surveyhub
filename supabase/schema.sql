@@ -2,10 +2,10 @@
 
 create table public.surveys (
   id           uuid primary key default gen_random_uuid(),
-  title        text not null check (char_length(title) between 1 and 50),
-  author_name  text not null check (char_length(author_name) between 1 and 30),
-  description  text not null check (char_length(description) between 1 and 120),
-  tag          text not null check (char_length(tag) between 1 and 20),
+  title        text not null check (char_length(title) between 5 and 50),
+  author_name  text not null check (char_length(author_name) between 2 and 30),
+  description  text not null check (char_length(description) between 60 and 120),
+  tag          text not null check (char_length(tag) between 2 and 20),
   link         text not null check (link ~* '^https://' and char_length(link) <= 300),
   close_date   date not null,
   grades       int[] not null check (grades <@ array[9,10,11,12] and cardinality(grades) > 0),

@@ -99,9 +99,10 @@ function show() {
 window.addEventListener('hashchange', () => { note(''); show(); });
 
 /* ----- upload form ----- */
+const counter = i => i.value.length + '/' + i.maxLength + (i.value.length < i.minLength ? ', at least ' + i.minLength : '');
 for (const f of ['title', 'name', 'desc', 'tag']) {
   const i = $('#f-' + f), c = $('#c-' + f);
-  i.addEventListener('input', () => c.textContent = i.value.length + '/' + i.maxLength);
+  i.addEventListener('input', () => c.textContent = counter(i));
 }
 const resetClose = () => { const c = $('#f-close'); c.min = todayStr(); c.max = inDays(180); c.value = inDays(14); };
 resetClose();
@@ -115,7 +116,7 @@ $('#form').addEventListener('submit', async e => {
     await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value.trim(), close_date: $('#f-close').value, grades, link: $('#f-link').value.trim() });
   } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
   e.target.reset(); resetClose();
-  for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = $('#f-' + f).value.length + '/' + $('#f-' + f).maxLength;
+  for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = counter($('#f-' + f));
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
 });
 

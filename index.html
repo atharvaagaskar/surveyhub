@@ -30,17 +30,17 @@
   <section id="upload" hidden>
     <p id="upload-signin" hidden>Sign in with your Franklin account to upload a survey.</p>
     <form id="form" autocomplete="off">
-      <label for="f-title">Survey name <span class="count" id="c-title">0/50</span></label>
-      <input id="f-title" maxlength="50" required>
+      <label for="f-title">Survey name <span class="count" id="c-title">0/50, at least 5</span></label>
+      <input id="f-title" minlength="5" maxlength="50" required>
 
-      <label for="f-name">Your name <span class="count" id="c-name">0/30</span></label>
-      <input id="f-name" maxlength="30" required>
+      <label for="f-name">Your name <span class="count" id="c-name">0/30, at least 2</span></label>
+      <input id="f-name" minlength="2" maxlength="30" required>
 
-      <label for="f-desc">Short description <span class="count" id="c-desc">0/120</span></label>
-      <textarea id="f-desc" maxlength="120" rows="3" required></textarea>
+      <label for="f-desc">Short description <span class="count" id="c-desc">0/120, at least 60</span></label>
+      <textarea id="f-desc" minlength="60" maxlength="120" rows="3" required></textarea>
 
-      <label for="f-tag">Tag <span class="count" id="c-tag">0/20</span></label>
-      <input id="f-tag" maxlength="20" required>
+      <label for="f-tag">Tag <span class="count" id="c-tag">0/20, at least 2</span></label>
+      <input id="f-tag" minlength="2" maxlength="20" required>
 
       <label for="f-close">Closing date <span class="count">up to 6 months out</span></label>
       <input id="f-close" type="date" required>
