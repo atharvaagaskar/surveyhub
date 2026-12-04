@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Franklin Survey Hub</title>
-<link rel="stylesheet" href="style.css?v=20261204e">
+<link rel="stylesheet" href="style.css?v=20261204f">
 </head>
 <body>
 <header>
@@ -18,10 +18,6 @@
     </nav>
     <div id="auth" class="auth"></div>
   </div>
-  <div id="optin" class="optin" hidden>
-    <label class="inline" for="optin-box"><input type="checkbox" id="optin-box">Opt in for email reminders</label>
-    <span id="optin-status" class="optin-status" role="status"></span>
-  </div>
 </header>
 
 <main>
@@ -30,6 +26,10 @@
   <section id="browse">
     <div class="filterbar">
       <button type="button" class="plain" id="filter-toggle" aria-expanded="false" aria-controls="filter-panel">Search filters</button>
+      <div id="optin" class="optin" hidden>
+        <span id="optin-status" class="optin-status" role="status"></span>
+        <label class="optin-box" for="optin-box"><input type="checkbox" id="optin-box">Opt in for email reminders</label>
+      </div>
     </div>
     <div id="filter-panel" class="filters" hidden>
       <label for="flt-grade">Grade
@@ -99,8 +99,8 @@
 <footer>Made by Atharva Agaskar</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261204e"></script>
-<script src="db.js?v=20261204e"></script>
-<script src="app.js?v=20261204e"></script>
+<script src="config.js?v=20261204f"></script>
+<script src="db.js?v=20261204f"></script>
+<script src="app.js?v=20261204f"></script>
 </body>
 </html>

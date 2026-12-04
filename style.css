@@ -61,14 +61,19 @@ label.inline input{width:auto}
 
 footer{text-align:center;font-size:11px;color:#777;padding:0 20px 24px}
 
-.filterbar{margin:0 0 16px}
+.filterbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:stretch;gap:10px 16px;margin:0 0 16px}
 .filters{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;border:1px solid #1a1a1a;padding:14px 16px;margin:0 0 28px}
 .filters[hidden]{display:none}
 .filters label{margin:0;display:flex;flex-direction:column;gap:4px;font-size:15px}
 .filters label.inline{flex-direction:row;align-items:center;gap:6px;font-weight:400;padding-bottom:6px}
 .filters select{font:inherit;padding:7px 8px;border:1px solid #1a1a1a;border-radius:0;background:#fff;color:#1a1a1a;min-width:150px}
 
-.optin{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 14px;padding:10px 0 0;font-size:14px;text-align:right}
+/* Opt-in sits on the same row as Search filters and matches its box exactly. */
+.filterbar #filter-toggle,.optin-box{font:inherit;font-size:15px;line-height:1.5;padding:8px 14px;border:1px solid #11314D;box-sizing:border-box}
+.optin{display:flex;align-items:stretch;gap:12px}
 .optin[hidden]{display:none}
-.optin label.inline{margin:0;font-weight:400;font-size:14px}
-.optin-status{color:#555;font-size:13px}
+.optin-status{align-self:center;color:#555;font-size:13px}
+.optin-box{display:flex;align-items:center;gap:8px;margin:0;font-weight:400;background:#fff;color:#11314D;cursor:pointer;white-space:nowrap}
+.optin-box input{width:auto;margin:0;padding:0;accent-color:#11314D}
+.optin-status{white-space:nowrap}
+@media(max-width:700px){.optin-status{display:none}.optin{width:100%}.optin-box{flex:1}.filterbar #filter-toggle{width:100%}}
