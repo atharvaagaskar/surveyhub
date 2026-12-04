@@ -46,3 +46,10 @@ create policy "record my take" on public.takes for insert to authenticated
   with check ( public.is_franklin() and user_id = auth.uid() );
 create policy "see my takes" on public.takes for select to authenticated
   using ( user_id = auth.uid() );
+
+-- Newer Supabase projects do not give the API roles access to new tables automatically.
+-- Row level security above still decides who can do what.
+grant usage on schema public to anon, authenticated;
+grant select on public.surveys to anon, authenticated;
+grant insert, update, delete on public.surveys to authenticated;
+grant select, insert on public.takes to authenticated;
