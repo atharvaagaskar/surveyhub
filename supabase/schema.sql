@@ -53,3 +53,4 @@ grant usage on schema public to anon, authenticated;
 grant select on public.surveys to anon, authenticated;
 grant insert, update, delete on public.surveys to authenticated;
 grant select, insert on public.takes to authenticated;
+revoke truncate, references, trigger on public.surveys, public.takes from anon, authenticated;
