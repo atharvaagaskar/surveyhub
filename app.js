@@ -52,6 +52,7 @@ let signin = { step: 'closed', email: '' };
 function renderAuth() {
   const box = $('#auth'); box.textContent = '';
   const u = db.user();
+  box.classList.toggle('open', !u && signin.step !== 'closed');
   if (u) {
     box.append(el('span', 'who', u.email));
     const b = el('button', 'link', 'Sign out'); b.type = 'button'; b.addEventListener('click', () => db.signOut()); box.append(b);
