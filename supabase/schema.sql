@@ -2,10 +2,10 @@
 
 create table public.surveys (
   id           uuid primary key default gen_random_uuid(),
-  title        text not null check (char_length(title) between 5 and 50),
-  author_name  text not null check (char_length(author_name) between 2 and 30),
-  description  text not null check (char_length(description) between 60 and 120),
-  tag          text not null check (char_length(tag) between 2 and 20),
+  title        text not null check (char_length(title) between 1 and 50),
+  author_name  text not null check (char_length(author_name) between 1 and 30),
+  description  text not null check (char_length(description) between 1 and 120),
+  tag          text not null check (char_length(tag) between 1 and 20),
   link         text not null check (link ~* '^https://' and char_length(link) <= 300),
   close_date   date not null,
   grades       int[] not null check (grades <@ array[9,10,11,12] and cardinality(grades) > 0),
@@ -54,3 +54,14 @@ grant select on public.surveys to anon, authenticated;
 grant insert, update, delete on public.surveys to authenticated;
 grant select, insert on public.takes to authenticated;
 revoke truncate, references, trigger on public.surveys, public.takes from anon, authenticated;
+
+-- Minimum lengths apply to new surveys only (a plain check constraint would also block
+-- later status updates on older rows).
+create or replace function public.check_survey_minimums() returns trigger language plpgsql as $$
+begin
+  if char_length(new.title) < 5 or char_length(new.author_name) < 2 or char_length(new.description) < 60 or char_length(new.tag) < 2 then
+    raise exception 'survey fields are too short' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+create trigger survey_minimums before insert on public.surveys for each row execute function public.check_survey_minimums();

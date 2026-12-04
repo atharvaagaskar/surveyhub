@@ -55,7 +55,11 @@ function supabaseDb(cfg) {
       const { data, error } = await sb.from('surveys').select('*').in('status', ['pending', 'approved']).order('created_at', { ascending: false });
       if (error) throw error; return data;
     },
-    async setStatus(id, status) { const { error } = await sb.from('surveys').update({ status }).eq('id', id); if (error) throw error; },
+    async setStatus(id, status) {
+      const { data, error } = await sb.from('surveys').update({ status }).eq('id', id).select('id');
+      if (error) throw error;
+      if (!data || !data.length) throw new Error('not allowed');
+    },
   };
 }
 

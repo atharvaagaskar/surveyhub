@@ -39,7 +39,7 @@ async function renderBrowse() {
 async function renderAdmin() {
   const p = $('#pending'), l = $('#live'); p.textContent = ''; l.textContent = '';
   let items; try { items = await db.adminList(); } catch (e) { p.append(el('li', 'empty', 'Could not load surveys.')); return; }
-  const btn = (label, status, s, cls) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', async () => { await db.setStatus(s.id, status); renderAdmin(); }); return b; };
+  const btn = (label, status, s, cls) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', async () => { try { await db.setStatus(s.id, status); note(''); } catch (e) { note('That change did not save. Sign in again and try once more.'); scrollTo(0, 0); return; } renderAdmin(); }); return b; };
   const pend = items.filter(s => s.status === 'pending'), live = items.filter(s => s.status === 'approved');
   if (!pend.length) p.append(el('li', 'empty', 'Nothing waiting.'));
   for (const s of pend) { const a = el('span', 'btns'); a.append(btn('Approve', 'approved', s), btn('Decline', 'declined', s, 'plain')); p.append(banner(s, a)); }
