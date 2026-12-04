@@ -103,7 +103,8 @@ for (const f of ['title', 'name', 'desc', 'tag']) {
   const i = $('#f-' + f), c = $('#c-' + f);
   i.addEventListener('input', () => c.textContent = i.value.length + '/' + i.maxLength);
 }
-$('#f-close').min = todayStr();
+const resetClose = () => { const c = $('#f-close'); c.min = todayStr(); c.max = inDays(180); c.value = inDays(14); };
+resetClose();
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const grades = [...document.querySelectorAll('input[name=grade]:checked')].map(i => +i.value);
@@ -113,7 +114,7 @@ $('#form').addEventListener('submit', async e => {
   try {
     await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value.trim(), close_date: $('#f-close').value, grades, link: $('#f-link').value.trim() });
   } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
-  e.target.reset();
+  e.target.reset(); resetClose();
   for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = $('#f-' + f).value.length + '/' + $('#f-' + f).maxLength;
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
 });
