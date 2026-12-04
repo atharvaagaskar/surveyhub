@@ -66,10 +66,11 @@ function renderAuth() {
   const f = el('form', 'signin'); const i = el('input'); i.required = true; const go = el('button', 'link'); const back = el('button', 'link', 'Cancel'); back.type = 'button';
   back.addEventListener('click', () => { signin = { step: 'closed', email: '' }; note(''); renderAuth(); });
   if (signin.step === 'email') {
-    i.type = 'email'; i.placeholder = 'you@franklinjc.org'; i.setAttribute('aria-label', 'Franklin email'); go.textContent = 'Email me a code';
+    i.type = 'text'; i.placeholder = 'username'; i.autocapitalize = 'off'; i.autocomplete = 'username'; i.spellcheck = false; i.setAttribute('aria-label', 'Franklin username'); go.textContent = 'Email me a code';
+    const full = () => i.value.trim().split('@')[0].toLowerCase() + DOMAIN;
     f.addEventListener('submit', async e => {
       e.preventDefault(); go.disabled = true;
-      try { await db.sendCode(i.value); signin = { step: 'code', email: i.value.trim().toLowerCase() }; note('We sent a code to ' + signin.email + '. Type it in to finish signing in.' + (db.demo ? ' (Demo: the code is 123456.)' : '')); }
+      try { await db.sendCode(full()); signin = { step: 'code', email: full() }; note('We sent a code to ' + signin.email + '. Type it in to finish signing in.' + (db.demo ? ' (Demo: the code is 123456.)' : '')); }
       catch (err) { note(err.message === 'domain' ? 'Please use your @franklinjc.org email.' : 'Could not send the email. Wait a minute and try again.'); }
       renderAuth(); const n = $('#auth input'); if (n) n.focus();
     });
@@ -81,7 +82,8 @@ function renderAuth() {
       catch (err) { go.disabled = false; note('That code did not work. Check it and try again, or cancel and request a new one.'); }
     });
   }
-  f.append(i, go, back); box.append(f);
+  const field = el('span', 'emailbox'); field.append(i); if (signin.step === 'email') field.append(el('span', 'suffix', DOMAIN));
+  f.append(field, go, back); box.append(f);
 }
 
 /* ----- pages ----- */
