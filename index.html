@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Franklin Survey Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#browse">Franklin Survey Hub</a>
+    <nav aria-label="Main">
+      <a href="#browse" data-nav="browse">Browse</a>
+      <a href="#submit" data-nav="submit">Add a survey</a>
+      <a href="#teacher" data-nav="teacher">Teachers</a>
+      <a href="#dashboard" data-nav="dashboard">Dashboard</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="banner">Prototype. Everything is saved in this browser only. A Supabase backend replaces that later.</div>
+
+  <!-- BROWSE -->
+  <section id="view-browse" data-view="browse">
+    <h1>Find a survey to take</h1>
+    <p class="lead">Your classmates' research is only as good as the answers they get.</p>
+    <form class="filters" id="filters" autocomplete="off">
+      <label>Grade
+        <select id="f-grade"><option value="">All</option><option>9</option><option>10</option><option>11</option><option>12</option></select>
+      </label>
+      <label>Course
+        <select id="f-course"><option value="">All</option></select>
+      </label>
+      <label>Purpose
+        <select id="f-purpose"><option value="">All</option></select>
+      </label>
+      <label>Sort
+        <select id="f-sort">
+          <option value="closing">Closing soonest</option>
+          <option value="shortest">Shortest</option>
+          <option value="newest">Newest</option>
+          <option value="title">Title A to Z</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="f-hide"> Hide surveys I've taken</label>
+    </form>
+    <p id="browse-count" class="muted" aria-live="polite"></p>
+    <div id="cards" class="cards"></div>
+  </section>
+
+  <!-- SUBMIT -->
+  <section id="view-submit" data-view="submit" hidden>
+    <h1>Add your survey</h1>
+    <p class="lead">Teachers see your submission each school morning. Approved surveys stay up until their close date.</p>
+    <ol class="steps">
+      <li><strong>Get your hub code.</strong> Fill in the form below. You get a completion link when you submit.</li>
+      <li><strong>Add the link to your Google Form.</strong> Paste it into Settings, Presentation, Confirmation message. Every time someone finishes your form and clicks it, the hub counts them.</li>
+      <li><strong>Wait for approval.</strong> Your survey shows up in Browse once a teacher approves it.</li>
+    </ol>
+    <form id="submit-form" class="form" autocomplete="off">
+      <div class="grid">
+        <label class="full">Title<input id="s-title" required maxlength="90"></label>
+        <label class="full">Description <small>General topic only. Do not give away your research question.</small>
+          <textarea id="s-desc" required rows="3" maxlength="300"></textarea></label>
+        <label class="full">Google Form link<input id="s-link" type="url" required placeholder="https://forms.gle/..."></label>
+        <label>Course<input id="s-course" required list="course-list" placeholder="e.g. AP Psychology"></label>
+        <label>Purpose<select id="s-purpose"></select></label>
+        <label>Grades that should take it
+          <span class="chips" id="s-grades"></span></label>
+        <label>Minutes to complete<input id="s-min" type="number" min="1" max="60" required value="5"></label>
+        <label>Close date<input id="s-close" type="date" required></label>
+        <label>Your name<input id="s-name" required></label>
+        <label class="full">Keywords <small>3 to 5, separated by commas</small>
+          <input id="s-kw" required placeholder="sleep, sports, social media">
+          <span id="kw-suggest" class="chips"></span></label>
+      </div>
+      <p class="error" id="s-error" role="alert" hidden></p>
+      <button class="btn" type="submit">Submit for approval</button>
+    </form>
+    <div id="submit-done" class="panel" hidden>
+      <h2>Submitted</h2>
+      <p>Your hub code is <code id="done-code"></code>. Add this completion link to your Google Form confirmation message:</p>
+      <div class="copy"><input id="done-link" readonly><button class="btn ghost" type="button" id="copy-link">Copy</button></div>
+      <p class="muted">A teacher will review it soon. In this prototype you can approve it yourself from the Teachers tab.</p>
+    </div>
+  </section>
+
+  <!-- TEACHER -->
+  <section id="view-teacher" data-view="teacher" hidden>
+    <h1>Teachers</h1>
+    <p class="lead">Review student submissions and add surveys directly.</p>
+    <div class="panel">
+      <h2>Waiting for approval <span class="pill" id="t-pending-n">0</span></h2>
+      <div id="t-pending" class="rows"></div>
+    </div>
+    <div class="panel">
+      <h2>Add a survey directly</h2>
+      <p class="muted">Skips the approval queue.</p>
+      <form id="teacher-form" class="form" autocomplete="off">
+        <div class="grid">
+          <label class="full">Title<input id="t-title" required></label>
+          <label class="full">Description<textarea id="t-desc" required rows="2"></textarea></label>
+          <label class="full">Research question <small>Teacher only, optional</small><input id="t-rq"></label>
+          <label class="full">Google Form link<input id="t-link" type="url" required></label>
+          <label>Course<input id="t-course" required list="course-list"></label>
+          <label>Purpose<select id="t-purpose"></select></label>
+          <label>Who should take it <small>Grades, e.g. 10, 11</small><input id="t-grades" required placeholder="9, 10, 11, 12"></label>
+          <label>Minutes<input id="t-min" type="number" min="1" max="60" required value="5"></label>
+          <label>Close date<input id="t-close" type="date" required></label>
+          <label>Student names<input id="t-students"></label>
+          <label>Teacher<input id="t-teacher" required></label>
+          <label>Keywords<input id="t-kw" required placeholder="3 to 5, comma separated"></label>
+        </div>
+        <button class="btn" type="submit">Add to hub</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="view-dashboard" data-view="dashboard" hidden>
+    <h1>Dashboard</h1>
+    <div class="stats" id="stats"></div>
+    <div class="panel"><h2>Waiting for approval</h2><div id="d-pending" class="rows"></div></div>
+    <div class="panel"><h2>Live</h2><div id="d-live" class="rows"></div></div>
+    <div class="panel"><h2>Closed or declined</h2><div id="d-closed" class="rows"></div></div>
+    <p><button class="btn ghost" id="reset" type="button">Reset demo data</button></p>
+  </section>
+
+  <!-- COMPLETION LANDING -->
+  <section id="view-done" data-view="done" hidden>
+    <div class="panel center">
+      <h1 id="done-title">Thanks, you're counted</h1>
+      <p id="done-msg" class="lead"></p>
+      <p><a class="btn" href="#browse">Take another survey</a></p>
+    </div>
+  </section>
+</main>
+
+<datalist id="course-list"></datalist>
+<footer class="wrap foot">Prototype. Surveys disappear from the hub after their close date.</footer>
+
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
