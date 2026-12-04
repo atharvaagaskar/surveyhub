@@ -21,3 +21,9 @@ Students enter their @franklinjc.org email, get a code by email, and type it in.
 be confirmed that way before anything is saved under their name.
 Admin is the email in `db.js` and `supabase/schema.sql` (`2028aagaskar@franklinjc.org`).
 Only that account sees the Admin tab, and the database refuses approvals from anyone else.
+
+## Email reminders
+Students tick "Opt in for email reminders". When the admin approves a survey, the
+`notify-new-survey` Supabase function emails everyone who opted in (once per survey).
+It needs one secret: in Supabase, Edge Functions, Secrets, add `RESEND_API_KEY`.
+Deploy changes to the function with the Supabase CLI or the dashboard editor.

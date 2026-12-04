@@ -70,3 +70,25 @@ create trigger survey_minimums before insert on public.surveys for each row exec
 grant delete on public.takes to authenticated;
 create policy "remove my take" on public.takes for delete to authenticated
   using ( user_id = auth.uid() );
+
+-- Email alerts: who opted in, and a marker so each approved survey is emailed only once.
+create table public.email_prefs (
+  user_id    uuid primary key default auth.uid(),
+  email      text not null,
+  opted_in   boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+alter table public.email_prefs enable row level security;
+create policy "see my email pref" on public.email_prefs for select to authenticated
+  using ( user_id = auth.uid() );
+create policy "add my email pref" on public.email_prefs for insert to authenticated
+  with check ( user_id = auth.uid() and public.is_franklin() and lower(email) = lower(auth.jwt() ->> 'email') );
+create policy "change my email pref" on public.email_prefs for update to authenticated
+  using ( user_id = auth.uid() ) with check ( user_id = auth.uid() and lower(email) = lower(auth.jwt() ->> 'email') );
+grant select, insert, update on public.email_prefs to authenticated;
+
+alter table public.surveys add column if not exists notified_at timestamptz;
+
+-- The email function runs with the service role.
+grant select, update on public.surveys to service_role;
+grant select on public.email_prefs to service_role;

@@ -52,6 +52,9 @@ function supabaseDb(cfg) {
     async add(s) { const { error } = await sb.from('surveys').insert(s); if (error) throw error; },
     async take(id) { const { error } = await sb.from('takes').insert({ survey_id: id }); if (error && error.code !== '23505') throw error; },
     async untake(id) { const { error } = await sb.from('takes').delete().eq('survey_id', id); if (error) throw error; },
+    async getOptIn() { const { data } = await sb.from('email_prefs').select('opted_in').maybeSingle(); return !!(data && data.opted_in); },
+    async setOptIn(v) { const { error } = await sb.from('email_prefs').upsert({ user_id: current.id, email: current.email, opted_in: v, updated_at: new Date().toISOString() }); if (error) throw error; },
+    async notify(id) { const { data, error } = await sb.functions.invoke('notify-new-survey', { body: { id } }); if (error) throw error; if (data && data.error) throw new Error(data.error); return data; },
     async adminList() {
       const { data, error } = await sb.from('surveys').select('*').in('status', ['pending', 'approved']).order('created_at', { ascending: false });
       if (error) throw error; return data;
@@ -100,6 +103,9 @@ function demoDb() {
     async add(s) { write(K, [{ ...s, id: Date.now(), status: 'pending', created_at: Date.now() }, ...all()]); },
     async take(id) { const t = read(T, {}); const k = current.id; t[k] = [...new Set([...(t[k] || []), id])]; write(T, t); },
     async untake(id) { const t = read(T, {}); const k = current.id; t[k] = (t[k] || []).filter(x => x !== id); write(T, t); },
+    async getOptIn() { return !!read('hub.demo.optin.' + current.id, false); },
+    async setOptIn(v) { write('hub.demo.optin.' + current.id, v); },
+    async notify() { return { sent: 0, demo: true }; },
     async adminList() { return all().filter(s => s.status !== 'declined').sort((a, b) => b.created_at - a.created_at); },
     async setStatus(id, status) { write(K, all().map(s => s.id === id ? { ...s, status } : s)); },
   };

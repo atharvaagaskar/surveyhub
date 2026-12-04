@@ -69,7 +69,16 @@ for (const id of ['flt-grade', 'flt-sort', 'flt-hide']) $('#' + id).addEventList
 async function renderAdmin() {
   const p = $('#pending'), l = $('#live'); p.textContent = ''; l.textContent = '';
   let items; try { items = await db.adminList(); } catch (e) { p.append(el('li', 'empty', 'Could not load surveys.')); return; }
-  const btn = (label, status, s, cls) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', async () => { try { await db.setStatus(s.id, status); note(''); } catch (e) { note('That change did not save. Sign in again and try once more.'); scrollTo(0, 0); return; } renderAdmin(); }); return b; };
+  const btn = (label, status, s, cls) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await db.setStatus(s.id, status); note(''); } catch (e) { b.disabled = false; note('That change did not save. Sign in again and try once more.'); scrollTo(0, 0); return; }
+    if (status === 'approved') {
+      try { const r = await db.notify(s.id); note(r.demo ? 'Approved. Demo mode sends no emails.' : 'Approved. Emailed ' + r.sent + (r.sent === 1 ? ' student.' : ' students.')); }
+      catch (e) { note('Approved, but the email reminders did not send. Check the Resend key in Supabase.'); }
+      scrollTo(0, 0); setTimeout(() => note(''), 8000);
+    }
+    renderAdmin();
+  }); return b; };
   const pend = items.filter(s => s.status === 'pending'), live = items.filter(s => s.status === 'approved');
   if (!pend.length) p.append(el('li', 'empty', 'Nothing waiting.'));
   for (const s of pend) { const a = el('span', 'btns'); a.append(btn('Approve', 'approved', s), btn('Decline', 'declined', s, 'plain')); p.append(banner(s, a)); }
@@ -80,6 +89,7 @@ async function renderAdmin() {
 /* ----- sign in / out ----- */
 let signin = { step: 'closed', email: '' };
 function renderAuth() {
+  renderOptIn();
   const box = $('#auth'); box.textContent = '';
   const u = db.user();
   box.classList.toggle('open', !u && signin.step !== 'closed');
@@ -116,6 +126,26 @@ function renderAuth() {
   const field = el('span', 'emailbox'); field.append(i); if (signin.step === 'email') field.append(el('span', 'suffix', DOMAIN));
   f.append(field, go, back); box.append(f);
 }
+
+/* ----- email reminders opt-in ----- */
+let optinFor = null;
+async function renderOptIn() {
+  const u = db.user(), box = $('#optin');
+  box.hidden = !u;
+  if (!u) { optinFor = null; return; }
+  if (optinFor === u.id) return;
+  optinFor = u.id;
+  const cb = $('#optin-box'); cb.disabled = true; cb.checked = false;
+  try { cb.checked = await db.getOptIn(); } catch (e) {}
+  cb.disabled = false;
+}
+let optinTimer;
+$('#optin-box').addEventListener('change', async e => {
+  const cb = e.target, st = $('#optin-status'); cb.disabled = true; clearTimeout(optinTimer);
+  try { await db.setOptIn(cb.checked); st.textContent = cb.checked ? 'You will get an email for each new survey.' : 'Email reminders are off.'; }
+  catch (err) { cb.checked = !cb.checked; st.textContent = 'Could not save that. Try again.'; }
+  cb.disabled = false; optinTimer = setTimeout(() => { st.textContent = ''; }, 4000);
+});
 
 /* ----- pages ----- */
 function show() {
