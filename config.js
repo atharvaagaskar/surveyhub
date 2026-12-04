@@ -3,5 +3,5 @@
 // While both are empty the site runs in demo mode and saves to this browser only.
 window.HUB_CONFIG = {
   url: 'https://fqxwohblurfjzhwhcjcd.supabase.co',
-  anonKey: '',
+  anonKey: 'sb_publishable_MQlH0JXQsWg6EEonMy3aaw_i9q8CDZb',
 };
