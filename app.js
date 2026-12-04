@@ -48,20 +48,39 @@ async function renderAdmin() {
 }
 
 /* ----- sign in / out ----- */
+let signin = { step: 'closed', email: '' };
 function renderAuth() {
   const box = $('#auth'); box.textContent = '';
   const u = db.user();
   if (u) {
     box.append(el('span', 'who', u.email));
     const b = el('button', 'link', 'Sign out'); b.type = 'button'; b.addEventListener('click', () => db.signOut()); box.append(b);
-  } else if (db.demo) {
-    const f = el('form', 'demo-signin'); const i = el('input'); i.type = 'email'; i.placeholder = 'you@franklinjc.org'; i.setAttribute('aria-label', 'Franklin email'); i.required = true;
-    const b = el('button', 'link', 'Sign in'); f.append(i, b);
-    f.addEventListener('submit', e => { e.preventDefault(); db.signIn(i.value); });
-    box.append(f);
-  } else {
-    const b = el('button', 'link', 'Sign in with your Franklin account'); b.type = 'button'; b.addEventListener('click', () => db.signIn()); box.append(b);
+    return;
   }
+  if (signin.step === 'closed') {
+    const b = el('button', 'link', 'Sign in'); b.type = 'button';
+    b.addEventListener('click', () => { signin.step = 'email'; renderAuth(); const i = $('#auth input'); if (i) i.focus(); });
+    box.append(b); return;
+  }
+  const f = el('form', 'signin'); const i = el('input'); i.required = true; const go = el('button', 'link'); const back = el('button', 'link', 'Cancel'); back.type = 'button';
+  back.addEventListener('click', () => { signin = { step: 'closed', email: '' }; note(''); renderAuth(); });
+  if (signin.step === 'email') {
+    i.type = 'email'; i.placeholder = 'you@franklinjc.org'; i.setAttribute('aria-label', 'Franklin email'); go.textContent = 'Email me a code';
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); go.disabled = true;
+      try { await db.sendCode(i.value); signin = { step: 'code', email: i.value.trim().toLowerCase() }; note('We sent a code to ' + signin.email + '. Type it in to finish signing in.' + (db.demo ? ' (Demo: the code is 123456.)' : '')); }
+      catch (err) { note(err.message === 'domain' ? 'Please use your @franklinjc.org email.' : 'Could not send the email. Wait a minute and try again.'); }
+      renderAuth(); const n = $('#auth input'); if (n) n.focus();
+    });
+  } else {
+    i.type = 'text'; i.inputMode = 'numeric'; i.autocomplete = 'one-time-code'; i.maxLength = 10; i.placeholder = 'Code from email'; i.setAttribute('aria-label', 'Code from email'); go.textContent = 'Sign in';
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); go.disabled = true;
+      try { await db.verifyCode(signin.email, i.value); signin = { step: 'closed', email: '' }; note(''); }
+      catch (err) { go.disabled = false; note('That code did not work. Check it and try again, or cancel and request a new one.'); }
+    });
+  }
+  f.append(i, go, back); box.append(f);
 }
 
 /* ----- pages ----- */
@@ -73,7 +92,6 @@ function show() {
   $('#tab-admin').hidden = !db.isAdmin();
   const signedIn = !!db.user();
   $('#form').hidden = !signedIn; $('#upload-signin').hidden = signedIn;
-  if (signedIn && !$('#f-name').value) $('#f-name').value = (db.user().name || '').slice(0, 30);
   if (page === 'browse') renderBrowse();
   if (page === 'admin') renderAdmin();
 }
@@ -94,13 +112,13 @@ $('#form').addEventListener('submit', async e => {
   try {
     await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value.trim(), close_date: $('#f-close').value, grades, link: $('#f-link').value.trim() });
   } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
-  e.target.reset(); $('#f-name').value = (db.user().name || '').slice(0, 30);
+  e.target.reset();
   for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = $('#f-' + f).value.length + '/' + $('#f-' + f).maxLength;
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
 });
 
 /* ----- start ----- */
 db.init(reason => {
-  note(reason === 'wrongdomain' ? 'Please sign in with your @franklinjc.org account.' : '');
+  note(reason === 'wrongdomain' ? 'Please sign in with your @franklinjc.org email.' : '');
   renderAuth(); show();
 }).then(() => { renderAuth(); show(); });

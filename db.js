@@ -12,9 +12,9 @@ const db = (() => {
 })();
 
 function supabaseDb(cfg) {
-  const sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce' } });
+  const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
   let current = null;
-  const toUser = u => u ? { id: u.id, email: (u.email || '').toLowerCase(), name: (u.user_metadata && u.user_metadata.full_name) || u.email } : null;
+  const toUser = u => u ? { id: u.id, email: (u.email || '').toLowerCase(), name: '' } : null;
   return {
     demo: false,
     async init(onChange) {
@@ -30,8 +30,16 @@ function supabaseDb(cfg) {
     },
     user: () => current,
     isAdmin: () => !!current && current.email === ADMIN_EMAIL,
-    async signIn() {
-      await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: 'franklinjc.org' } } });
+    /* Step 1: email the student a one-time code. Step 2: they type it in. */
+    async sendCode(email) {
+      email = (email || '').trim().toLowerCase();
+      if (!email.endsWith(DOMAIN)) throw new Error('domain');
+      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+    },
+    async verifyCode(email, token) {
+      const { error } = await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: 'email' });
+      if (error) throw error;
     },
     async signOut() { await sb.auth.signOut(); },
     async list() {
@@ -70,10 +78,14 @@ function demoDb() {
     async init(cb) { onChange = cb; },
     user: () => current,
     isAdmin: () => !!current && current.email === ADMIN_EMAIL,
-    async signIn(email) {
+    async sendCode(email) {
       email = (email || '').trim().toLowerCase();
-      if (!email.endsWith(DOMAIN)) { onChange('wrongdomain'); return; }
-      current = { id: email, email, name: email.split('@')[0] }; write(U, current); onChange();
+      if (!email.endsWith(DOMAIN)) throw new Error('domain');
+    },
+    async verifyCode(email, token) {
+      if (token.trim() !== '123456') throw new Error('code');
+      email = email.trim().toLowerCase();
+      current = { id: email, email, name: '' }; write(U, current); onChange();
     },
     async signOut() { current = null; write(U, null); onChange(); },
     async list() {

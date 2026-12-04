@@ -6,15 +6,18 @@ Static site for GitHub Pages. With `config.js` empty it runs in demo mode (saves
 
 ## Supabase setup
 1. Create a project at supabase.com. Copy the Project URL and the `anon` public key
-   (Project Settings, API) into `config.js`.
+   (Project Settings, API) into `config.js`. The anon key is meant to be public.
 2. SQL Editor: paste and run `supabase/schema.sql`.
-3. Google sign-in. In Google Cloud Console create a project, then APIs and Services,
-   OAuth consent screen, then Credentials, Create OAuth client ID, type Web application.
-   Add this Authorized redirect URI: `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`.
-   In Supabase go to Authentication, Providers, Google. Turn it on and paste the client ID and secret.
-4. Supabase, Authentication, URL Configuration: set Site URL to the GitHub Pages address
-   (https://atharvaagaskar.github.io/surveyhub/) and add the same address under Redirect URLs.
-5. Commit `config.js`. Done.
+3. Authentication, Providers, Email: turn it on and keep "Confirm email" on.
+4. Authentication, Emails (Templates), "Magic Link": replace the body so it shows the code, for example
+   `<p>Your Franklin Survey Hub code is <b>{{ .Token }}</b></p>`.
+5. Email sending. Supabase's built-in sender only allows a few emails an hour, so add your own
+   under Authentication, SMTP Settings (Resend, Brevo or a Gmail app password all work).
+6. Authentication, URL Configuration: set Site URL to the GitHub Pages address
+   (https://atharvaagaskar.github.io/surveyhub/) and add it under Redirect URLs.
+7. Commit `config.js`.
 
+Students enter their @franklinjc.org email, get a code by email, and type it in. The email must
+be confirmed that way before anything is saved under their name.
 Admin is the email in `db.js` and `supabase/schema.sql` (`2028aagaskar@franklinjc.org`).
 Only that account sees the Admin tab, and the database refuses approvals from anyone else.

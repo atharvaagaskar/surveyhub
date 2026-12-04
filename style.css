@@ -11,9 +11,10 @@ nav a:hover{border-bottom-color:#bbb}
 nav a.on{border-bottom-color:#11314D;font-weight:700}
 .auth{display:flex;gap:10px;align-items:center;padding-bottom:8px;font-size:14px}
 .who{color:#555;overflow-wrap:anywhere}
-.demo-signin{display:flex;gap:8px;align-items:center}
-.demo-signin input{width:190px;padding:4px 6px;font-size:14px}
+.signin{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.signin input{width:200px;padding:4px 6px;font-size:14px}
 button.link{background:none;color:#11314D;padding:0;text-decoration:underline;font-size:14px}
+button.link:disabled{color:#888;text-decoration:none;cursor:default}
 button.link:hover{background:none;color:#000}
 main{padding-block:28px 60px}
 #notice{border:1px solid #1a1a1a;padding:8px 12px;margin:0 0 20px}

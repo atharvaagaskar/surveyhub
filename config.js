@@ -2,6 +2,6 @@
 // The anon key is meant to be public. Row level security protects the data.
 // While both are empty the site runs in demo mode and saves to this browser only.
 window.HUB_CONFIG = {
-  url: '',
+  url: 'https://fqxwohblurfjzhwhcjcd.supabase.co',
   anonKey: '',
 };
