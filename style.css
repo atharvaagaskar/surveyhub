@@ -40,6 +40,11 @@ button.plain{background:#fff;color:#11314D;border:1px solid #11314D}
 button.plain:hover{background:#eef2f6}
 .btns{display:flex;gap:8px}
 .btns .take,.btns button{font-size:14px;padding:7px 11px}
+.takenwrap{position:relative;display:inline-flex}
+.taken-label{color:#777;background:#f1f1f1;border:1px solid #bbb;padding:7px 11px;font-size:14px;cursor:default}
+.unmark{display:none;position:absolute;right:0;bottom:calc(100% - 1px);background:#fff;color:#444;border:1px solid #1a1a1a;padding:2px 9px;font-size:12px;text-decoration:line-through;white-space:nowrap}
+.unmark:hover{background:#eee;color:#000}
+.takenwrap:hover .unmark,.takenwrap:focus-within .unmark{display:block}
 .done{color:#555;padding:7px 13px;border:1px solid #999;font-size:15px}
 .list li.empty{border:0;padding:0;color:#555;grid-column:1/-1}
 
@@ -59,8 +64,8 @@ label.inline input{width:auto}
 
 footer{text-align:center;font-size:11px;color:#777;padding:0 20px 24px}
 
-.filterbar{margin:0 0 14px}
-.filters{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;border:1px solid #1a1a1a;padding:14px 16px;margin:0 0 20px}
+.filterbar{margin:0 0 16px}
+.filters{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;border:1px solid #1a1a1a;padding:14px 16px;margin:0 0 28px}
 .filters[hidden]{display:none}
 .filters label{margin:0;display:flex;flex-direction:column;gap:4px;font-size:15px}
 .filters label.inline{flex-direction:row;align-items:center;gap:6px;font-weight:400;padding-bottom:6px}

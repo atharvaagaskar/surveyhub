@@ -36,21 +36,44 @@ function drawBrowse() {
   if (!items.length) { ul.append(el('li', 'empty', browseItems.length ? 'No surveys match these filters.' : 'No surveys are open right now.')); return; }
   for (const s of items) {
     const act = el('span', 'btns');
-    if (s.taken) { act.append(el('span', 'done', 'Taken')); }
-    else {
-      const mark = el('button', 'plain', 'Mark as taken'); mark.type = 'button';
-      mark.addEventListener('click', async () => {
-        if (!db.user()) { note('Sign in with your Franklin account to mark surveys as taken.'); scrollTo(0, 0); return; }
-        mark.disabled = true;
-        try { await db.take(s.id); s.taken = true; note(''); drawBrowse(); } catch (err) { mark.disabled = false; note('Could not save that. Try again.'); scrollTo(0, 0); }
+    if (s.taken) {
+      const wrap = el('span', 'takenwrap');
+      const label = el('span', 'taken-label', 'Taken'); label.tabIndex = 0;
+      const undo = el('button', 'unmark', 'Taken'); undo.type = 'button'; undo.setAttribute('aria-label', 'Remove the taken mark');
+      undo.addEventListener('click', async () => {
+        undo.disabled = true;
+        try { await db.untake(s.id); s.taken = false; forgetOpened(s.id); note(''); drawBrowse(); } catch (err) { undo.disabled = false; note('Could not remove that. Try again.'); scrollTo(0, 0); }
       });
+      wrap.append(label, undo); act.append(wrap);
+    } else {
       const take = el('a', 'take', 'Take survey');
       take.href = /^https:\/\//.test(s.link) ? s.link : '#'; take.target = '_blank'; take.rel = 'noopener';
-      take.addEventListener('click', e => { if (!db.user()) { e.preventDefault(); note('Sign in with your Franklin account to take a survey.'); scrollTo(0, 0); } });
-      act.append(mark, take);
+      if (wasOpened(s.id)) act.append(markButton(s));
+      act.append(take);
+      take.addEventListener('click', e => {
+        if (!db.user()) { e.preventDefault(); note('Sign in with your Franklin account to take a survey.'); scrollTo(0, 0); return; }
+        if (!wasOpened(s.id)) { rememberOpened(s.id); act.insertBefore(markButton(s), take); }
+      });
     }
     ul.append(banner(s, act));
   }
+}
+
+/* "Mark as taken" only shows once Take survey has been clicked. That click is remembered on this device. */
+const openedKey = () => 'hub.opened.' + (db.user() ? db.user().id : '');
+const openedSet = () => { try { return new Set(JSON.parse(localStorage.getItem(openedKey())) || []); } catch (e) { return new Set(); } };
+const saveOpened = set => { try { localStorage.setItem(openedKey(), JSON.stringify([...set])); } catch (e) {} };
+const wasOpened = id => db.user() ? openedSet().has(id) : false;
+const rememberOpened = id => { const s = openedSet(); s.add(id); saveOpened(s); };
+const forgetOpened = id => { const s = openedSet(); s.delete(id); saveOpened(s); };
+
+function markButton(s) {
+  const mark = el('button', 'plain', 'Mark as taken'); mark.type = 'button';
+  mark.addEventListener('click', async () => {
+    mark.disabled = true;
+    try { await db.take(s.id); s.taken = true; note(''); drawBrowse(); } catch (err) { mark.disabled = false; note('Could not save that. Try again.'); scrollTo(0, 0); }
+  });
+  return mark;
 }
 
 $('#filter-toggle').addEventListener('click', () => {

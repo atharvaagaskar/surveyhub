@@ -51,6 +51,7 @@ function supabaseDb(cfg) {
     },
     async add(s) { const { error } = await sb.from('surveys').insert(s); if (error) throw error; },
     async take(id) { const { error } = await sb.from('takes').insert({ survey_id: id }); if (error && error.code !== '23505') throw error; },
+    async untake(id) { const { error } = await sb.from('takes').delete().eq('survey_id', id); if (error) throw error; },
     async adminList() {
       const { data, error } = await sb.from('surveys').select('*').in('status', ['pending', 'approved']).order('created_at', { ascending: false });
       if (error) throw error; return data;
@@ -98,6 +99,7 @@ function demoDb() {
     },
     async add(s) { write(K, [{ ...s, id: Date.now(), status: 'pending', created_at: Date.now() }, ...all()]); },
     async take(id) { const t = read(T, {}); const k = current.id; t[k] = [...new Set([...(t[k] || []), id])]; write(T, t); },
+    async untake(id) { const t = read(T, {}); const k = current.id; t[k] = (t[k] || []).filter(x => x !== id); write(T, t); },
     async adminList() { return all().filter(s => s.status !== 'declined').sort((a, b) => b.created_at - a.created_at); },
     async setStatus(id, status) { write(K, all().map(s => s.id === id ? { ...s, status } : s)); },
   };

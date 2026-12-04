@@ -65,3 +65,8 @@ begin
   return new;
 end $$;
 create trigger survey_minimums before insert on public.surveys for each row execute function public.check_survey_minimums();
+
+-- A student can un-mark a survey they marked as taken.
+grant delete on public.takes to authenticated;
+create policy "remove my take" on public.takes for delete to authenticated
+  using ( user_id = auth.uid() );
