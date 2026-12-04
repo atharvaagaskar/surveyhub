@@ -109,10 +109,11 @@ for (const f of ['title', 'name', 'desc', 'tag']) {
 }
 const resetClose = () => { const c = $('#f-close'); c.min = todayStr(); c.max = inDays(180); c.value = inDays(14); };
 resetClose();
+let msgTimer;
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const grades = [...document.querySelectorAll('input[name=grade]:checked')].map(i => +i.value);
-  const msg = $('#msg');
+  const msg = $('#msg'); clearTimeout(msgTimer);
   if (!grades.length) { msg.textContent = 'Pick at least one grade.'; return; }
   if (!/^https:\/\//.test($('#f-link').value)) { msg.textContent = 'The link must start with https://'; return; }
   try {
@@ -121,6 +122,7 @@ $('#form').addEventListener('submit', async e => {
   e.target.reset(); resetClose();
   for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = counter($('#f-' + f));
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => { msg.textContent = ''; }, 5000);
 });
 
 /* ----- start ----- */
