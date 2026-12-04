@@ -24,6 +24,29 @@
   <p id="notice" role="status" hidden></p>
 
   <section id="browse">
+    <div class="filterbar">
+      <button type="button" class="plain" id="filter-toggle" aria-expanded="false" aria-controls="filter-panel">Search filters</button>
+    </div>
+    <div id="filter-panel" class="filters" hidden>
+      <label for="flt-grade">Grade
+        <select id="flt-grade">
+          <option value="">All grades</option>
+          <option value="9">9</option>
+          <option value="10">10</option>
+          <option value="11">11</option>
+          <option value="12">12</option>
+        </select>
+      </label>
+      <label for="flt-sort">Sort by
+        <select id="flt-sort">
+          <option value="closing">Closing soonest</option>
+          <option value="az">A to Z</option>
+          <option value="za">Z to A</option>
+          <option value="newest">Newest</option>
+        </select>
+      </label>
+      <label class="inline" for="flt-hide"><input type="checkbox" id="flt-hide">Hide surveys I've taken</label>
+    </div>
     <ul id="list" class="list"></ul>
   </section>
 

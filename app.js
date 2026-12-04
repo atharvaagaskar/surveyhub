@@ -16,24 +16,48 @@ function banner(s, actions) {
   return li;
 }
 
+let browseItems = null;
 async function renderBrowse() {
+  const ul = $('#list');
+  try { browseItems = await db.list(); } catch (e) { ul.textContent = ''; ul.append(el('li', 'empty', 'Could not load surveys. Try again in a moment.')); return; }
+  drawBrowse();
+}
+
+function drawBrowse() {
   const ul = $('#list'); ul.textContent = '';
-  let items; try { items = await db.list(); } catch (e) { ul.append(el('li', 'empty', 'Could not load surveys. Try again in a moment.')); return; }
-  if (!items.length) { ul.append(el('li', 'empty', 'No surveys are open right now.')); return; }
+  if (!browseItems) return;
+  const grade = $('#flt-grade').value, sort = $('#flt-sort').value, hide = $('#flt-hide').checked;
+  const n = (grade ? 1 : 0) + (sort !== 'closing' ? 1 : 0) + (hide ? 1 : 0);
+  $('#filter-toggle').textContent = 'Search filters' + (n ? ' (' + n + ')' : '');
+  let items = browseItems.filter(s => (!grade || s.grades.includes(+grade)) && !(hide && s.taken));
+  const t = s => new Date(s.created_at).getTime();
+  const order = { closing: (x, y) => x.close_date.localeCompare(y.close_date), az: (x, y) => x.title.localeCompare(y.title), za: (x, y) => y.title.localeCompare(x.title), newest: (x, y) => t(y) - t(x) };
+  items.sort(order[sort]);
+  if (!items.length) { ul.append(el('li', 'empty', browseItems.length ? 'No surveys match these filters.' : 'No surveys are open right now.')); return; }
   for (const s of items) {
-    let act;
-    if (s.taken) { act = el('span', 'done', 'Taken'); }
+    const act = el('span', 'btns');
+    if (s.taken) { act.append(el('span', 'done', 'Taken')); }
     else {
-      act = el('a', 'take', 'Take survey');
-      act.href = /^https:\/\//.test(s.link) ? s.link : '#'; act.target = '_blank'; act.rel = 'noopener';
-      act.addEventListener('click', async e => {
-        if (!db.user()) { e.preventDefault(); note('Sign in with your Franklin account to take a survey.'); scrollTo(0, 0); return; }
-        try { await db.take(s.id); const done = el('span', 'done', 'Taken'); act.replaceWith(done); } catch (err) { note('Could not record that you took this survey.'); }
+      const mark = el('button', 'plain', 'Mark as taken'); mark.type = 'button';
+      mark.addEventListener('click', async () => {
+        if (!db.user()) { note('Sign in with your Franklin account to mark surveys as taken.'); scrollTo(0, 0); return; }
+        mark.disabled = true;
+        try { await db.take(s.id); s.taken = true; note(''); drawBrowse(); } catch (err) { mark.disabled = false; note('Could not save that. Try again.'); scrollTo(0, 0); }
       });
+      const take = el('a', 'take', 'Take survey');
+      take.href = /^https:\/\//.test(s.link) ? s.link : '#'; take.target = '_blank'; take.rel = 'noopener';
+      take.addEventListener('click', e => { if (!db.user()) { e.preventDefault(); note('Sign in with your Franklin account to take a survey.'); scrollTo(0, 0); } });
+      act.append(mark, take);
     }
     ul.append(banner(s, act));
   }
 }
+
+$('#filter-toggle').addEventListener('click', () => {
+  const open = $('#filter-panel').hidden;
+  $('#filter-panel').hidden = !open; $('#filter-toggle').setAttribute('aria-expanded', String(open));
+});
+for (const id of ['flt-grade', 'flt-sort', 'flt-hide']) $('#' + id).addEventListener('change', drawBrowse);
 
 /* ----- admin ----- */
 async function renderAdmin() {
