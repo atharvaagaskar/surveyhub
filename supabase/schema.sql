@@ -1,25 +1,48 @@
--- For later. Run in the Supabase SQL editor, then write js/store.js against it.
-create table surveys (
-  code text primary key,
-  title text not null, description text not null, link text not null,
-  course text not null, purpose text not null, grades int[] not null,
-  minutes int not null, close date not null, keywords text[] not null,
-  author text not null, teacher text, research_question text,
-  status text not null default 'pending' check (status in ('pending','approved','declined')),
-  created_at timestamptz default now()
+-- Run this whole file once in Supabase: SQL Editor, New query, paste, Run.
+
+create table public.surveys (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null check (char_length(title) between 1 and 50),
+  author_name  text not null check (char_length(author_name) between 1 and 30),
+  description  text not null check (char_length(description) between 1 and 120),
+  tag          text not null check (char_length(tag) between 1 and 20),
+  link         text not null check (link ~* '^https://' and char_length(link) <= 300),
+  close_date   date not null,
+  grades       int[] not null check (grades <@ array[9,10,11,12] and cardinality(grades) > 0),
+  status       text not null default 'pending' check (status in ('pending','approved','declined')),
+  created_by   uuid not null default auth.uid(),
+  created_at   timestamptz not null default now()
 );
-create table completions (
-  id bigint generated always as identity primary key,
-  code text not null references surveys(code) on delete cascade,
-  client_id uuid not null,            -- random id kept in each browser, stops double counting
-  created_at timestamptz default now(),
-  unique (code, client_id)
+
+-- One row per student per survey. The unique key is what stops a second take.
+create table public.takes (
+  survey_id  uuid not null references public.surveys(id) on delete cascade,
+  user_id    uuid not null default auth.uid(),
+  created_at timestamptz not null default now(),
+  primary key (survey_id, user_id)
 );
-alter table surveys enable row level security;
-alter table completions enable row level security;
-create policy "read approved" on surveys for select using (status = 'approved');
-create policy "students submit pending" on surveys for insert with check (status = 'pending');
-create policy "anyone can count a completion" on completions for insert with check (true);
--- Teacher approve/decline and the research_question column should go through
--- Supabase Auth (teacher accounts) and an RPC or a view that hides research_question from anon.
-create view survey_counts as select code, count(*) as n from completions group by code;
+
+create or replace function public.is_admin() returns boolean
+language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email','')) = '2028aagaskar@franklinjc.org' $$;
+
+create or replace function public.is_franklin() returns boolean
+language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email','')) like '%@franklinjc.org' $$;
+
+alter table public.surveys enable row level security;
+alter table public.takes   enable row level security;
+
+-- Surveys: students see approved, open ones and their own. Admin sees everything.
+create policy "read surveys" on public.surveys for select
+  using ( (status = 'approved' and close_date >= current_date) or created_by = auth.uid() or public.is_admin() );
+create policy "franklin students submit" on public.surveys for insert to authenticated
+  with check ( public.is_franklin() and status = 'pending' and created_by = auth.uid() );
+create policy "admin approves" on public.surveys for update to authenticated
+  using ( public.is_admin() ) with check ( public.is_admin() );
+create policy "admin deletes" on public.surveys for delete to authenticated
+  using ( public.is_admin() );
+
+-- Takes: a student can add and see only their own.
+create policy "record my take" on public.takes for insert to authenticated
+  with check ( public.is_franklin() and user_id = auth.uid() );
+create policy "see my takes" on public.takes for select to authenticated
+  using ( user_id = auth.uid() );

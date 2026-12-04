@@ -1,53 +1,106 @@
-const KEY = 'surveyhub.surveys';
-const seed = [
-  { title: 'Sleep and school performance', name: 'Maya R.', desc: 'How many hours students sleep on school nights and how it affects their day.', tag: 'Sleep', link: 'https://forms.gle/example1' },
-  { title: 'Phones in class', name: 'Daniel O.', desc: 'Do phones help or distract during lessons? Takes about two minutes.', tag: 'School policy', link: 'https://forms.gle/example2' },
-  { title: 'Lunch line wait times', name: 'Priya S.', desc: 'Quick questions about how long you wait for lunch and what you buy.', tag: 'Cafeteria', link: 'https://forms.gle/example3' },
-  { title: 'Part-time jobs and homework', name: 'Chris L.', desc: 'For students who work while in school. How do you balance both?', tag: 'Jobs', link: 'https://forms.gle/example4' },
-];
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || seed; } catch (e) { return seed; } };
-const save = l => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) {} };
 const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-function render() {
-  const items = load();
-  const ul = $('#list');
-  ul.textContent = '';
-  if (!items.length) { ul.innerHTML = '<li class="empty">No surveys yet.</li>'; return; }
+const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const closes = s => 'Closes ' + parseDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const gradeText = g => { const a = [...g].sort((x, y) => x - y); return a.length === 4 ? 'All grades' : (a.length === 1 ? 'Grade ' : 'Grades ') + a.join(', '); };
+
+function note(text) { const n = $('#notice'); n.textContent = text || ''; n.hidden = !text; }
+
+/* ----- survey banner ----- */
+function banner(s, actions) {
+  const li = el('li');
+  li.append(el('h2', '', s.title), el('p', 'by', 'by ' + s.author_name), el('p', 'desc', s.description),
+    el('p', 'when', gradeText(s.grades) + '  |  ' + closes(s.close_date)));
+  const foot = el('div', 'foot'); foot.append(el('span', 'tag', s.tag), actions); li.append(foot);
+  return li;
+}
+
+async function renderBrowse() {
+  const ul = $('#list'); ul.textContent = '';
+  let items; try { items = await db.list(); } catch (e) { ul.append(el('li', 'empty', 'Could not load surveys. Try again in a moment.')); return; }
+  if (!items.length) { ul.append(el('li', 'empty', 'No surveys are open right now.')); return; }
   for (const s of items) {
-    const li = document.createElement('li');
-    const h = document.createElement('h2'); h.textContent = s.title;
-    const by = document.createElement('p'); by.className = 'by'; by.textContent = 'by ' + s.name;
-    const d = document.createElement('p'); d.className = 'desc'; d.textContent = s.desc;
-    const f = document.createElement('div'); f.className = 'foot';
-    const t = document.createElement('span'); t.className = 'tag'; t.textContent = s.tag;
-    const a = document.createElement('a'); a.className = 'take'; a.textContent = 'Take survey';
-    a.href = /^https?:\/\//.test(s.link) ? s.link : '#'; a.target = '_blank'; a.rel = 'noopener';
-    f.append(t, a); li.append(h, by, d, f); ul.append(li);
+    let act;
+    if (s.taken) { act = el('span', 'done', 'Taken'); }
+    else {
+      act = el('a', 'take', 'Take survey');
+      act.href = /^https:\/\//.test(s.link) ? s.link : '#'; act.target = '_blank'; act.rel = 'noopener';
+      act.addEventListener('click', async e => {
+        if (!db.user()) { e.preventDefault(); note('Sign in with your Franklin account to take a survey.'); scrollTo(0, 0); return; }
+        try { await db.take(s.id); const done = el('span', 'done', 'Taken'); act.replaceWith(done); } catch (err) { note('Could not record that you took this survey.'); }
+      });
+    }
+    ul.append(banner(s, act));
   }
 }
 
+/* ----- admin ----- */
+async function renderAdmin() {
+  const p = $('#pending'), l = $('#live'); p.textContent = ''; l.textContent = '';
+  let items; try { items = await db.adminList(); } catch (e) { p.append(el('li', 'empty', 'Could not load surveys.')); return; }
+  const btn = (label, status, s, cls) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', async () => { await db.setStatus(s.id, status); renderAdmin(); }); return b; };
+  const pend = items.filter(s => s.status === 'pending'), live = items.filter(s => s.status === 'approved');
+  if (!pend.length) p.append(el('li', 'empty', 'Nothing waiting.'));
+  for (const s of pend) { const a = el('span', 'btns'); a.append(btn('Approve', 'approved', s), btn('Decline', 'declined', s, 'plain')); p.append(banner(s, a)); }
+  if (!live.length) l.append(el('li', 'empty', 'Nothing live.'));
+  for (const s of live) { const a = el('span', 'btns'); a.append(btn('Take down', 'declined', s, 'plain')); l.append(banner(s, a)); }
+}
+
+/* ----- sign in / out ----- */
+function renderAuth() {
+  const box = $('#auth'); box.textContent = '';
+  const u = db.user();
+  if (u) {
+    box.append(el('span', 'who', u.email));
+    const b = el('button', 'link', 'Sign out'); b.type = 'button'; b.addEventListener('click', () => db.signOut()); box.append(b);
+  } else if (db.demo) {
+    const f = el('form', 'demo-signin'); const i = el('input'); i.type = 'email'; i.placeholder = 'you@franklinjc.org'; i.setAttribute('aria-label', 'Franklin email'); i.required = true;
+    const b = el('button', 'link', 'Sign in'); f.append(i, b);
+    f.addEventListener('submit', e => { e.preventDefault(); db.signIn(i.value); });
+    box.append(f);
+  } else {
+    const b = el('button', 'link', 'Sign in with your Franklin account'); b.type = 'button'; b.addEventListener('click', () => db.signIn()); box.append(b);
+  }
+}
+
+/* ----- pages ----- */
 function show() {
-  const page = location.hash === '#upload' ? 'upload' : 'browse';
-  $('#browse').hidden = page !== 'browse';
-  $('#upload').hidden = page !== 'upload';
-  $('#tab-browse').classList.toggle('on', page === 'browse');
-  $('#tab-upload').classList.toggle('on', page === 'upload');
-  if (page === 'browse') render();
+  let page = (location.hash || '#browse').slice(1);
+  if (!['browse', 'upload', 'admin'].includes(page)) page = 'browse';
+  if (page === 'admin' && !db.isAdmin()) page = 'browse';
+  for (const p of ['browse', 'upload', 'admin']) { $('#' + p).hidden = p !== page; $('#tab-' + p).classList.toggle('on', p === page); }
+  $('#tab-admin').hidden = !db.isAdmin();
+  const signedIn = !!db.user();
+  $('#form').hidden = !signedIn; $('#upload-signin').hidden = signedIn;
+  if (signedIn && !$('#f-name').value) $('#f-name').value = (db.user().name || '').slice(0, 30);
+  if (page === 'browse') renderBrowse();
+  if (page === 'admin') renderAdmin();
 }
-window.addEventListener('hashchange', show);
+window.addEventListener('hashchange', () => { note(''); show(); });
 
-for (const [id, c] of [['f-desc', 'c-desc'], ['f-tag', 'c-tag']]) {
-  const el = $('#' + id);
-  el.addEventListener('input', () => $('#' + c).textContent = el.value.length + '/' + el.maxLength);
+/* ----- upload form ----- */
+for (const f of ['title', 'name', 'desc', 'tag']) {
+  const i = $('#f-' + f), c = $('#c-' + f);
+  i.addEventListener('input', () => c.textContent = i.value.length + '/' + i.maxLength);
 }
-
-$('#form').addEventListener('submit', e => {
+$('#f-close').min = todayStr();
+$('#form').addEventListener('submit', async e => {
   e.preventDefault();
-  const s = { title: $('#f-title').value.trim(), name: $('#f-name').value.trim(), desc: $('#f-desc').value.trim(), tag: $('#f-tag').value.trim(), link: $('#f-link').value.trim() };
-  save([s, ...load()]);
-  e.target.reset(); $('#c-desc').textContent = '0/140'; $('#c-tag').textContent = '0/20';
-  $('#msg').textContent = 'Your survey is posted. You can see it under Browse Surveys.';
+  const grades = [...document.querySelectorAll('input[name=grade]:checked')].map(i => +i.value);
+  const msg = $('#msg');
+  if (!grades.length) { msg.textContent = 'Pick at least one grade.'; return; }
+  if (!/^https:\/\//.test($('#f-link').value)) { msg.textContent = 'The link must start with https://'; return; }
+  try {
+    await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value.trim(), close_date: $('#f-close').value, grades, link: $('#f-link').value.trim() });
+  } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
+  e.target.reset(); $('#f-name').value = (db.user().name || '').slice(0, 30);
+  for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = $('#f-' + f).value.length + '/' + $('#f-' + f).maxLength;
+  msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
 });
 
-show();
+/* ----- start ----- */
+db.init(reason => {
+  note(reason === 'wrongdomain' ? 'Please sign in with your @franklinjc.org account.' : '');
+  renderAuth(); show();
+}).then(() => { renderAuth(); show(); });

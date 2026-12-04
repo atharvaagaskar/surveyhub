@@ -8,41 +8,70 @@
 </head>
 <body>
 <header>
-  <h1>Franklin Survey Hub</h1>
-  <nav aria-label="Pages">
-    <a href="#browse" id="tab-browse">Browse Surveys</a>
-    <a href="#upload" id="tab-upload">Upload a Survey</a>
-  </nav>
+  <img class="logo" src="logo.png" alt="Franklin School">
+  <h1>Survey Hub</h1>
+  <div class="bar">
+    <nav aria-label="Pages">
+      <a href="#browse" id="tab-browse">Browse Surveys</a>
+      <a href="#upload" id="tab-upload">Upload a Survey</a>
+      <a href="#admin" id="tab-admin" hidden>Admin</a>
+    </nav>
+    <div id="auth" class="auth"></div>
+  </div>
 </header>
 
 <main>
+  <p id="notice" role="status" hidden></p>
+
   <section id="browse">
     <ul id="list" class="list"></ul>
   </section>
 
   <section id="upload" hidden>
+    <p id="upload-signin" hidden>Sign in with your Franklin account to upload a survey.</p>
     <form id="form" autocomplete="off">
-      <label for="f-title">Survey name</label>
-      <input id="f-title" maxlength="60" required>
+      <label for="f-title">Survey name <span class="count" id="c-title">0/50</span></label>
+      <input id="f-title" maxlength="50" required>
 
-      <label for="f-name">Your name</label>
-      <input id="f-name" maxlength="40" required>
+      <label for="f-name">Your name <span class="count" id="c-name">0/30</span></label>
+      <input id="f-name" maxlength="30" required>
 
-      <label for="f-desc">Short description <span class="count" id="c-desc">0/140</span></label>
-      <textarea id="f-desc" maxlength="140" rows="3" required></textarea>
+      <label for="f-desc">Short description <span class="count" id="c-desc">0/120</span></label>
+      <textarea id="f-desc" maxlength="120" rows="3" required></textarea>
 
       <label for="f-tag">Tag <span class="count" id="c-tag">0/20</span></label>
       <input id="f-tag" maxlength="20" required>
 
+      <label for="f-close">Closing date</label>
+      <input id="f-close" type="date" required>
+
+      <fieldset>
+        <legend>Grades it is for</legend>
+        <label class="inline"><input type="checkbox" name="grade" value="9">9</label>
+        <label class="inline"><input type="checkbox" name="grade" value="10">10</label>
+        <label class="inline"><input type="checkbox" name="grade" value="11">11</label>
+        <label class="inline"><input type="checkbox" name="grade" value="12">12</label>
+      </fieldset>
+
       <label for="f-link">Link to your survey</label>
-      <input id="f-link" type="url" placeholder="https://" required>
+      <input id="f-link" type="url" maxlength="300" placeholder="https://" required>
 
       <button type="submit">Upload</button>
       <p id="msg" role="status"></p>
     </form>
   </section>
+
+  <section id="admin" hidden>
+    <h2 class="section">Waiting for approval</h2>
+    <ul id="pending" class="list"></ul>
+    <h2 class="section">Live</h2>
+    <ul id="live" class="list"></ul>
+  </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="db.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

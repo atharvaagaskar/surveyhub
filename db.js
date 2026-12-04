@@ -1,0 +1,88 @@
+/* Data layer. Two versions with the same functions: Supabase when config.js is
+   filled in, otherwise a demo that saves to this browser. */
+const ADMIN_EMAIL = '2028aagaskar@franklinjc.org';
+const DOMAIN = '@franklinjc.org';
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+const db = (() => {
+  const cfg = window.HUB_CONFIG || {};
+  if (cfg.url && cfg.anonKey && window.supabase) return supabaseDb(cfg);
+  return demoDb();
+})();
+
+function supabaseDb(cfg) {
+  const sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce' } });
+  let current = null;
+  const toUser = u => u ? { id: u.id, email: (u.email || '').toLowerCase(), name: (u.user_metadata && u.user_metadata.full_name) || u.email } : null;
+  return {
+    demo: false,
+    async init(onChange) {
+      const { data } = await sb.auth.getSession();
+      current = toUser(data.session && data.session.user);
+      if (current && !current.email.endsWith(DOMAIN)) { await sb.auth.signOut(); current = null; onChange('wrongdomain'); return; }
+      sb.auth.onAuthStateChange((_e, session) => {
+        const u = toUser(session && session.user);
+        if (u && !u.email.endsWith(DOMAIN)) { sb.auth.signOut(); current = null; onChange('wrongdomain'); return; }
+        const changed = (u && u.id) !== (current && current.id);
+        current = u; if (changed) onChange();
+      });
+    },
+    user: () => current,
+    isAdmin: () => !!current && current.email === ADMIN_EMAIL,
+    async signIn() {
+      await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: 'franklinjc.org' } } });
+    },
+    async signOut() { await sb.auth.signOut(); },
+    async list() {
+      const { data, error } = await sb.from('surveys').select('*').eq('status', 'approved').gte('close_date', todayStr()).order('created_at', { ascending: false });
+      if (error) throw error;
+      let taken = new Set();
+      if (current) { const t = await sb.from('takes').select('survey_id'); taken = new Set((t.data || []).map(r => r.survey_id)); }
+      return data.map(s => ({ ...s, taken: taken.has(s.id) }));
+    },
+    async add(s) { const { error } = await sb.from('surveys').insert(s); if (error) throw error; },
+    async take(id) { const { error } = await sb.from('takes').insert({ survey_id: id }); if (error && error.code !== '23505') throw error; },
+    async adminList() {
+      const { data, error } = await sb.from('surveys').select('*').in('status', ['pending', 'approved']).order('created_at', { ascending: false });
+      if (error) throw error; return data;
+    },
+    async setStatus(id, status) { const { error } = await sb.from('surveys').update({ status }).eq('id', id); if (error) throw error; },
+  };
+}
+
+function demoDb() {
+  const K = 'hub.demo.surveys', U = 'hub.demo.user', T = 'hub.demo.takes';
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const mk = (id, title, author_name, description, tag, close_date, grades, status) => ({ id, title, author_name, description, tag, close_date, grades, status, link: 'https://forms.gle/example', created_at: Date.now() - id * 1e6 });
+  const seed = () => [
+    mk(1, 'Sleep and school performance', 'Maya R.', 'How many hours students sleep on school nights and how it affects their day.', 'Sleep', inDays(9), [10, 11, 12], 'approved'),
+    mk(2, 'Phones in class', 'Daniel O.', 'Do phones help or distract during lessons? Takes about two minutes.', 'School policy', inDays(3), [9, 10, 11, 12], 'approved'),
+    mk(3, 'Lunch line wait times', 'Priya S.', 'Quick questions about how long you wait for lunch and what you buy.', 'Cafeteria', inDays(14), [9, 10], 'approved'),
+    mk(4, 'Part-time jobs and homework', 'Chris L.', 'For students who work while in school. How do you balance both?', 'Jobs', inDays(20), [11, 12], 'approved'),
+    mk(5, 'Study music habits', 'Ana T.', 'What do you listen to while you study, if anything?', 'Music', inDays(12), [9, 10, 11, 12], 'pending'),
+  ];
+  const all = () => { let s = read(K, null); if (!s) { s = seed(); write(K, s); } return s; };
+  let current = read(U, null), onChange = () => {};
+  return {
+    demo: true,
+    async init(cb) { onChange = cb; },
+    user: () => current,
+    isAdmin: () => !!current && current.email === ADMIN_EMAIL,
+    async signIn(email) {
+      email = (email || '').trim().toLowerCase();
+      if (!email.endsWith(DOMAIN)) { onChange('wrongdomain'); return; }
+      current = { id: email, email, name: email.split('@')[0] }; write(U, current); onChange();
+    },
+    async signOut() { current = null; write(U, null); onChange(); },
+    async list() {
+      const t = read(T, {})[current ? current.id : ''] || [];
+      return all().filter(s => s.status === 'approved' && s.close_date >= todayStr()).sort((a, b) => b.created_at - a.created_at).map(s => ({ ...s, taken: t.includes(s.id) }));
+    },
+    async add(s) { write(K, [{ ...s, id: Date.now(), status: 'pending', created_at: Date.now() }, ...all()]); },
+    async take(id) { const t = read(T, {}); const k = current.id; t[k] = [...new Set([...(t[k] || []), id])]; write(T, t); },
+    async adminList() { return all().filter(s => s.status !== 'declined').sort((a, b) => b.created_at - a.created_at); },
+    async setStatus(id, status) { write(K, all().map(s => s.id === id ? { ...s, status } : s)); },
+  };
+}
