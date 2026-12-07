@@ -92,3 +92,8 @@ alter table public.surveys add column if not exists notified_at timestamptz;
 -- The email function runs with the service role.
 grant select, update on public.surveys to service_role;
 grant select on public.email_prefs to service_role;
+
+-- Students can read surveys they took, even after those close (for the "already done" tab).
+create policy "read surveys i took" on public.surveys for select to authenticated
+  using ( exists (select 1 from public.takes t where t.survey_id = surveys.id and t.user_id = auth.uid()) );
+create index if not exists surveys_status_close_idx on public.surveys (status, close_date);

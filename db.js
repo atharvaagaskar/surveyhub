@@ -43,11 +43,19 @@ function supabaseDb(cfg) {
     },
     async signOut() { await sb.auth.signOut(); },
     async list() {
-      const { data, error } = await sb.from('surveys').select('*').eq('status', 'approved').gte('close_date', todayStr()).order('created_at', { ascending: false });
+      // Surveys and "which ones I took" are asked for at the same time.
+      const cols = 'id,title,author_name,description,tag,link,close_date,grades,created_at';
+      const surveys = sb.from('surveys').select(cols).eq('status', 'approved').gte('close_date', todayStr()).order('created_at', { ascending: false });
+      const takes = current ? sb.from('takes').select('survey_id') : null;
+      const [a, b] = await Promise.all([surveys, takes]);
+      if (a.error) throw a.error;
+      const taken = new Set(((b && b.data) || []).map(r => r.survey_id));
+      return a.data.map(s => ({ ...s, taken: taken.has(s.id) }));
+    },
+    async listDone() {
+      const { data, error } = await sb.from('takes').select('created_at, surveys(id,title,author_name,description,tag,link,close_date,grades,created_at)').order('created_at', { ascending: false });
       if (error) throw error;
-      let taken = new Set();
-      if (current) { const t = await sb.from('takes').select('survey_id'); taken = new Set((t.data || []).map(r => r.survey_id)); }
-      return data.map(s => ({ ...s, taken: taken.has(s.id) }));
+      return data.filter(r => r.surveys).map(r => ({ ...r.surveys, taken: true, taken_at: r.created_at }));
     },
     async add(s) { const { error } = await sb.from('surveys').insert(s); if (error) throw error; },
     async take(id) { const { error } = await sb.from('takes').insert({ survey_id: id }); if (error && error.code !== '23505') throw error; },
@@ -99,6 +107,10 @@ function demoDb() {
     async list() {
       const t = read(T, {})[current ? current.id : ''] || [];
       return all().filter(s => s.status === 'approved' && s.close_date >= todayStr()).sort((a, b) => b.created_at - a.created_at).map(s => ({ ...s, taken: t.includes(s.id) }));
+    },
+    async listDone() {
+      const t = read(T, {})[current ? current.id : ''] || [];
+      return all().filter(x => t.includes(x.id)).map(x => ({ ...x, taken: true }));
     },
     async add(s) { write(K, [{ ...s, id: Date.now(), status: 'pending', created_at: Date.now() }, ...all()]); },
     async take(id) { const t = read(T, {}); const k = current.id; t[k] = [...new Set([...(t[k] || []), id])]; write(T, t); },
