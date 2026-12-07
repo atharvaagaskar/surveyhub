@@ -34,11 +34,12 @@ const writeCache = items => { try { if (db.user()) localStorage.setItem(CACHE, J
 const clearCache = () => { try { localStorage.removeItem(CACHE); } catch (e) {} };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/* ----- Do Surveys ----- */
+/* ----- Open Surveys ----- */
 let browseItems = null, doneItems = null;
-async function renderBrowse() {
+async function renderBrowse(redraw) {
   const ul = $('#list');
-  if (!browseItems) {
+  if (browseItems) { if (redraw) drawBrowse(); }
+  else {
     const cached = readCache();
     if (cached) { browseItems = cached; drawBrowse(); }
     else { ul.textContent = ''; ul.append(el('li', 'empty', 'Loading surveys...')); }
@@ -55,29 +56,29 @@ async function renderBrowse() {
 function drawBrowse() {
   const ul = $('#list'); ul.textContent = '';
   if (!browseItems) return;
-  const grade = $('#flt-grade').value, sort = $('#flt-sort').value, hide = $('#flt-hide').checked;
-  const n = (grade ? 1 : 0) + (sort !== 'closing' ? 1 : 0) + (hide ? 1 : 0);
+  const grade = $('#flt-grade').value, sort = $('#flt-sort').value;
+  const n = (grade ? 1 : 0) + (sort !== 'closing' ? 1 : 0);
   $('#filter-toggle').textContent = 'Search filters' + (n ? ' (' + n + ')' : '');
-  const open = browseItems.filter(s => s.close_date >= todayStr());
-  let items = open.filter(s => (!grade || s.grades.includes(+grade)) && !(hide && s.taken));
+  // Surveys you have taken live under Surveys Already Done, not here.
+  const open = browseItems.filter(s => s.close_date >= todayStr() && !s.taken);
+  const items = open.filter(s => !grade || s.grades.includes(+grade));
   const t = s => new Date(s.created_at).getTime();
   const order = { closing: (x, y) => x.close_date.localeCompare(y.close_date), az: (x, y) => x.title.localeCompare(y.title), za: (x, y) => y.title.localeCompare(x.title), newest: (x, y) => t(y) - t(x) };
   items.sort(order[sort]);
-  if (!items.length) { ul.append(el('li', 'empty', open.length ? 'No surveys match these filters.' : 'No surveys are open right now.')); return; }
+  if (!items.length) {
+    const tookAll = !open.length && browseItems.some(s => s.taken && s.close_date >= todayStr());
+    ul.append(el('li', 'empty', open.length ? 'No surveys match these filters.' : tookAll ? 'You have taken every open survey. New ones show up here when a teacher approves them.' : 'No surveys are open right now.'));
+    return;
+  }
   for (const s of items) {
-    const act = el('span', 'btns');
-    if (s.taken) {
-      act.append(takenButton(s, () => { s.taken = false; doneItems = null; writeCache(browseItems); drawBrowse(); }));
-    } else {
-      // Clicking the link opens the survey and marks it as taken.
-      const take = el('a', 'take', 'Take survey');
-      take.href = /^https:\/\//.test(s.link) ? s.link : '#'; take.target = '_blank'; take.rel = 'noopener';
-      take.addEventListener('click', async e => {
-        if (!db.user()) { e.preventDefault(); return; }
-        try { await db.take(s.id); s.taken = true; doneItems = null; writeCache(browseItems); note(''); drawBrowse(); } catch (err) { note('The survey opened, but we could not save that you took it.'); }
-      });
-      act.append(take);
-    }
+    // Clicking the link opens the survey and marks it as taken, which moves it to Surveys Already Done.
+    const take = el('a', 'take', 'Take survey');
+    take.href = /^https:\/\//.test(s.link) ? s.link : '#'; take.target = '_blank'; take.rel = 'noopener';
+    take.addEventListener('click', async e => {
+      if (!db.user()) { e.preventDefault(); return; }
+      try { await db.take(s.id); s.taken = true; doneItems = null; writeCache(browseItems); note(''); drawBrowse(); } catch (err) { note('The survey opened, but we could not save that you took it.'); }
+    });
+    const act = el('span', 'btns'); act.append(take);
     ul.append(banner(s, act));
   }
 }
@@ -86,12 +87,13 @@ $('#filter-toggle').addEventListener('click', () => {
   const open = $('#filter-panel').hidden;
   $('#filter-panel').hidden = !open; $('#filter-toggle').setAttribute('aria-expanded', String(open));
 });
-for (const id of ['flt-grade', 'flt-sort', 'flt-hide']) $('#' + id).addEventListener('change', drawBrowse);
+for (const id of ['flt-grade', 'flt-sort']) $('#' + id).addEventListener('change', drawBrowse);
 
 /* ----- Surveys Already Done ----- */
-async function renderDone() {
+async function renderDone(redraw) {
   const ul = $('#done-list');
-  if (!doneItems) { ul.textContent = ''; ul.append(el('li', 'empty', 'Loading...')); }
+  if (doneItems) { if (redraw) drawDone(); }
+  else { ul.textContent = ''; ul.append(el('li', 'empty', 'Loading...')); }
   try {
     const fresh = await db.listDone();
     if (!same(fresh, doneItems)) { doneItems = fresh; drawDone(); }
@@ -101,7 +103,7 @@ async function renderDone() {
 }
 function drawDone() {
   const ul = $('#done-list'); ul.textContent = '';
-  if (!doneItems || !doneItems.length) { ul.append(el('li', 'empty', 'You have not taken any surveys yet. When you open one from Do Surveys, it shows up here.')); return; }
+  if (!doneItems || !doneItems.length) { ul.append(el('li', 'empty', 'You have not taken any surveys yet. When you open one from Open Surveys, it shows up here.')); return; }
   for (const s of doneItems) {
     const act = el('span', 'btns');
     act.append(takenButton(s, () => {
@@ -226,8 +228,8 @@ function show() {
   const page = currentPage();
   for (const p of PAGES) { $('#' + p).hidden = p !== page; $('#tab-' + p).classList.toggle('on', p === page); }
   $('#tab-admin').hidden = !db.isAdmin();
-  if (page === 'browse') renderBrowse();
-  if (page === 'done') renderDone();
+  if (page === 'browse') renderBrowse(true);
+  if (page === 'done') renderDone(true);
   if (page === 'admin') renderAdmin();
 }
 window.addEventListener('hashchange', () => { note(''); show(); });
