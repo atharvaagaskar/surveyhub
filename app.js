@@ -141,17 +141,16 @@ async function renderAdmin() {
 let signin = { step: 'email', email: '', msg: '' };
 function renderSignIn() {
   const box = $('#signin-body'); box.textContent = '';
-  const f = el('form', 'bigsignin'); f.autocomplete = 'off';
+  const f = el('form', 'si-form'); f.autocomplete = 'off';
   const msg = el('p', 'si-msg', signin.msg); msg.setAttribute('role', 'alert');
   const setMsg = t => { signin.msg = t; msg.textContent = t; };
 
   if (signin.step === 'email') {
     const lab = el('label', '', 'Your Franklin username'); lab.htmlFor = 'si-user';
-    const field = el('span', 'emailbox big');
-    const i = el('input'); i.id = 'si-user'; i.type = 'text'; i.size = 12; i.required = true; i.placeholder = 'username'; i.autocapitalize = 'off'; i.autocomplete = 'username'; i.spellcheck = false;
-    i.addEventListener('input', () => { i.size = Math.min(26, Math.max(12, i.value.length + 1)); });
+    const field = el('span', 'emailbox');
+    const i = el('input'); i.id = 'si-user'; i.type = 'text'; i.required = true; i.placeholder = 'username'; i.autocapitalize = 'off'; i.autocomplete = 'username'; i.spellcheck = false;
     field.append(i, el('span', 'suffix', DOMAIN));
-    const go = el('button', 'bigbtn', 'Email me a code');
+    const go = el('button', '', 'Email me a code');
     const full = () => i.value.trim().split('@')[0].toLowerCase() + DOMAIN;
     f.addEventListener('submit', async e => {
       e.preventDefault(); go.disabled = true; go.textContent = 'Sending...';
@@ -159,14 +158,15 @@ function renderSignIn() {
       catch (err) { go.disabled = false; go.textContent = 'Email me a code'; setMsg(err.message === 'domain' ? 'Please use your @franklinjc.org username.' : 'Could not send the email. Wait a minute and try again.'); return; }
       renderSignIn(); const c = $('#si-code'); if (c) c.focus();
     });
-    f.append(lab, field, go, msg); box.append(f);
+    const foot = el('div', 'si-foot'); foot.append(go);
+    f.append(lab, field, msg, foot); box.append(f);
     return;
   }
 
-  const sent = el('p', 'si-sent'); sent.append('We sent a code to ', el('b', '', signin.email), '. It can take a minute to arrive. Check your spam folder if you do not see it.');
+  const sent = el('p', 'si-sent'); sent.append('We sent a code to ', el('b', '', signin.email), '. It can take a minute. Check your spam folder if you do not see it.');
   const lab = el('label', '', 'Code from the email'); lab.htmlFor = 'si-code';
   const c = el('input', 'codebox'); c.id = 'si-code'; c.type = 'text'; c.inputMode = 'numeric'; c.autocomplete = 'one-time-code'; c.maxLength = 10; c.required = true;
-  const go = el('button', 'bigbtn', 'Sign in');
+  const go = el('button', '', 'Sign in');
   const links = el('div', 'si-links');
   const again = el('button', 'link', 'Send a new code'); again.type = 'button';
   again.addEventListener('click', async () => {
@@ -182,7 +182,8 @@ function renderSignIn() {
     try { await db.verifyCode(signin.email, c.value); signin = { step: 'email', email: '', msg: '' }; }
     catch (err) { go.disabled = false; go.textContent = 'Sign in'; setMsg('That code did not work. Check it and try again, or ask for a new one.'); }
   });
-  f.append(sent, lab, c, go, msg, links); box.append(f);
+  const foot = el('div', 'si-foot'); foot.append(links, go);
+  f.append(sent, lab, c, msg, foot); box.append(f);
 }
 
 /* ----- top right: who is signed in ----- */

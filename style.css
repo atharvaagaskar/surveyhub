@@ -83,19 +83,20 @@ footer{text-align:center;font-size:11px;color:#777;padding:0 20px 24px}
 .loading main,.loading .bar{visibility:hidden}
 nav{flex-wrap:wrap;gap:2px 22px}
 .intro{margin:0 0 18px;color:#444}
-.signin-panel{max-width:560px;margin:40px auto 0;text-align:center}
-.signin-panel h2{font-size:30px;margin:0 0 10px;color:#11314D;line-height:1.2}
-.signin-lead{font-size:17px;color:#333;margin:0 0 16px}
-.how{text-align:left;display:inline-block;margin:0 0 26px;padding-left:22px;font-size:15px;color:#444;max-width:440px}
-.how li{margin:3px 0}
-.bigsignin{display:flex;flex-direction:column;align-items:center;gap:14px}
-.bigsignin label{margin:0;font-size:16px}
-.emailbox.big{border-width:2px}
-.emailbox.big input{font-size:22px;padding:12px 4px 12px 14px;width:auto}
-.emailbox.big .suffix{font-size:22px;padding:0 14px 0 0}
-.codebox{font-size:28px;letter-spacing:.25em;text-align:center;padding:12px;width:260px;border:2px solid #1a1a1a}
-.bigbtn{font-size:19px;padding:15px 36px}
-.si-sent{margin:0;max-width:440px}
-.si-msg{margin:0;min-height:1.4em}
-.si-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 22px}
-.si-links button.link{font-size:15px}
+.signin-box{width:min(440px,100%);margin:28px auto 0;border:1px solid #1a1a1a;padding:16px;display:flex;flex-direction:column;gap:4px}
+.signin-box h2{margin:0;font-size:18px;line-height:1.25}
+.signin-box .by{margin:0 0 8px}
+.si-form{display:flex;flex-direction:column;gap:6px;margin:0}
+.si-form label{margin:6px 0 0;font-size:15px}
+.si-form .emailbox{display:flex;width:100%}
+.si-form .emailbox input{flex:1;min-width:0;font-size:16px;padding:8px 2px 8px 10px}
+.si-form .emailbox .suffix{font-size:16px;padding:0 10px 0 0}
+.si-form .emailbox:focus-within,.si-form .codebox:focus{outline:none;border-color:#11314D;box-shadow:0 0 0 1px #11314D}
+.codebox{font-size:18px;letter-spacing:.18em;padding:8px 10px;border:1px solid #1a1a1a;width:100%}
+.si-sent{margin:0;font-size:14px;color:#555;overflow-wrap:anywhere}
+.si-sent b{color:#1a1a1a}
+.si-msg{margin:0;font-size:14px;min-height:1.3em}
+.si-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px}
+.si-foot:has(> button:only-child){justify-content:flex-end}
+.si-links{display:flex;flex-wrap:wrap;gap:2px 14px}
+.si-links button.link{font-size:14px}
