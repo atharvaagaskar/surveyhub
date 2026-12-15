@@ -6,7 +6,7 @@
 <title>Franklin Survey Hub</title>
 <link rel="preconnect" href="https://fqxwohblurfjzhwhcjcd.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261207c">
+<link rel="stylesheet" href="style.css?v=20261215a">
 </head>
 <body class="loading">
 <header>
@@ -52,6 +52,7 @@
       </label>
       <label for="flt-sort">Sort by
         <select id="flt-sort">
+          <option value="recommended">Recommended</option>
           <option value="closing">Closing soonest</option>
           <option value="az">A to Z</option>
           <option value="za">Z to A</option>
@@ -59,11 +60,22 @@
         </select>
       </label>
     </div>
+    <p id="counts" class="counts"></p>
     <ul id="list" class="list"></ul>
   </section>
 
+  <section id="take" hidden>
+    <div class="viewerbar">
+      <button type="button" class="plain" id="take-back">Back to surveys</button>
+      <h2 id="take-title"></h2>
+    </div>
+    <p id="take-note" class="intro"></p>
+    <iframe id="take-frame" title="Survey form" referrerpolicy="no-referrer"></iframe>
+    <p class="intro" id="take-fallback">Form not showing, or asking you to sign in? <a id="take-newtab" href="#" target="_blank" rel="noopener">Open it in a new tab</a>. It still counts after you press Submit.</p>
+  </section>
+
   <section id="done" hidden>
-    <p class="intro">The surveys you have taken. To take one again, hover over Taken and click it.</p>
+    <p class="intro">The surveys you have submitted.</p>
     <ul id="done-list" class="list"></ul>
   </section>
 
@@ -78,8 +90,20 @@
       <label for="f-desc">Short description <span class="count" id="c-desc">0/120, at least 60</span></label>
       <textarea id="f-desc" minlength="60" maxlength="120" rows="3" required></textarea>
 
-      <label for="f-tag">Tag <span class="count" id="c-tag">0/20, at least 2</span></label>
-      <input id="f-tag" minlength="2" maxlength="20" required>
+      <label for="f-class">Class this survey is for <span class="count" id="c-class">0/30, at least 2</span></label>
+      <input id="f-class" minlength="2" maxlength="30" required>
+
+      <label for="f-time">How long it takes <span class="count" id="c-time">0/20, at least 2</span></label>
+      <input id="f-time" minlength="2" maxlength="20" placeholder="About 5 minutes" required>
+
+      <label for="f-tag">Tag</label>
+      <select id="f-tag" required><option value="">Pick one</option></select>
+
+      <div id="rq-wrap">
+        <label for="f-rq">Research question <span class="count" id="c-rq">0/300, at least 15</span></label>
+        <textarea id="f-rq" minlength="15" maxlength="300" rows="3"></textarea>
+        <p class="hint">Only the admin team sees this. Students never do.</p>
+      </div>
 
       <label for="f-close">Closing date <span class="count">up to 6 months out</span></label>
       <input id="f-close" type="date" required>
@@ -92,7 +116,28 @@
         <label class="inline"><input type="checkbox" name="grade" value="12">12</label>
       </fieldset>
 
-      <label for="f-link">Link to your survey</label>
+      <div id="ex-wrap" hidden>
+        <label for="f-ex">Do not send to <span class="count">teachers only</span></label>
+        <input id="f-ex" list="students" placeholder="usernames separated by commas">
+        <datalist id="students"></datalist>
+        <p class="hint">These students will not see the survey and will not get the email. Type only the part before @franklinjc.org.</p>
+      </div>
+
+      <div class="trackbox">
+        <h3>Count only real submissions</h3>
+        <p class="hint">A survey counts as taken only after the student presses Submit on your form. This takes about a minute and is done once per form.</p>
+        <ol>
+          <li>Copy the script below.</li>
+          <li>Open your Google Form, then the three dots menu, then Apps Script. Delete what is there and paste the script.</li>
+          <li>Pick <b>setup</b> in the function menu and press Run. Allow access when Google asks.</li>
+          <li>Open <b>Execution log</b>. Copy the long link it prints and paste it below.</li>
+        </ol>
+        <textarea id="script" readonly rows="5" aria-label="Script to paste into Apps Script"></textarea>
+        <button type="button" class="plain" id="copy-script">Copy script</button>
+        <span id="copy-msg" class="hint" role="status"></span>
+      </div>
+
+      <label for="f-link">Link from the setup step <span class="count">contains HUBCODE</span></label>
       <input id="f-link" type="url" maxlength="300" placeholder="https://" required>
 
       <button type="submit">Upload</button>
@@ -111,8 +156,8 @@
 <footer>Made by Atharva Agaskar</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261207c"></script>
-<script src="db.js?v=20261207c"></script>
-<script src="app.js?v=20261207c"></script>
+<script src="config.js?v=20261215a"></script>
+<script src="db.js?v=20261215a"></script>
+<script src="app.js?v=20261215a"></script>
 </body>
 </html>

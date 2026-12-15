@@ -27,3 +27,9 @@ Students tick "Opt in for email reminders". When the admin approves a survey, th
 `notify-new-survey` Supabase function emails everyone who opted in (once per survey).
 It needs one secret: in Supabase, Edge Functions, Secrets, add `RESEND_API_KEY`.
 Deploy changes to the function with the Supabase CLI or the dashboard editor.
+
+## Tracking submissions
+
+A survey counts as taken only after the student presses Submit on the Google Form. Each form gets a small Apps Script
+(shown on the Upload page and in Admin > Edit) that calls `record_submission` in Supabase when a response comes in.
+Surveys that were added before this existed stay in the old click-to-count mode until an admin sets them up with Edit.

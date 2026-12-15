@@ -8,11 +8,14 @@ const gradeText = g => { const a = [...g].sort((x, y) => x - y); return a.length
 function note(text) { const n = $('#notice'); n.textContent = text || ''; n.hidden = !text; }
 
 /* ----- survey banner ----- */
-function banner(s, actions) {
+const TAGS = ['Advocacy', 'Arts', 'Business', 'Climate', 'Data Science', 'Education', 'Health', 'Policy', 'School Life', 'Science', 'Sports', 'Technology'];
+function banner(s, actions, extra) {
   const li = el('li');
-  li.append(el('h2', '', s.title), el('p', 'by', 'by ' + s.author_name), el('p', 'desc', s.description),
-    el('p', 'when', gradeText(s.grades) + '  |  ' + closes(s.close_date)));
+  const top = el('div', 'top'); top.append(el('span', '', s.class_name || ''), el('span', 'feat', s.featured ? 'Featured' : ''));
+  li.append(top, el('h2', '', s.title), el('p', 'by', 'by ' + s.author_name), el('p', 'desc', s.description),
+    el('p', 'when', gradeText(s.grades) + '  |  ' + closes(s.close_date)), el('p', 'meta', s.completion_time ? 'Time: ' + s.completion_time : ''));
   const foot = el('div', 'foot'); foot.append(el('span', 'tag', s.tag), actions); li.append(foot);
+  if (extra) li.append(...[].concat(extra));
   return li;
 }
 
@@ -57,13 +60,15 @@ function drawBrowse() {
   const ul = $('#list'); ul.textContent = '';
   if (!browseItems) return;
   const grade = $('#flt-grade').value, sort = $('#flt-sort').value;
-  const n = (grade ? 1 : 0) + (sort !== 'closing' ? 1 : 0);
+  const n = (grade ? 1 : 0) + (sort !== 'recommended' ? 1 : 0);
   $('#filter-toggle').textContent = 'Search filters' + (n ? ' (' + n + ')' : '');
   // Surveys you have taken live under Surveys Already Done, not here.
   const open = browseItems.filter(s => s.close_date >= todayStr() && !s.taken);
+  const soon = open.filter(s => s.close_date <= inDays(3)).length;
+  $('#counts').textContent = open.length + (open.length === 1 ? ' survey open' : ' surveys open') + '  |  ' + soon + ' closing in the next 3 days';
   const items = open.filter(s => !grade || s.grades.includes(+grade));
   const t = s => new Date(s.created_at).getTime();
-  const order = { closing: (x, y) => x.close_date.localeCompare(y.close_date), az: (x, y) => x.title.localeCompare(y.title), za: (x, y) => y.title.localeCompare(x.title), newest: (x, y) => t(y) - t(x) };
+  const order = { recommended: (x, y) => (+y.featured - +x.featured) || ((x.takes || 0) - (y.takes || 0)) || x.close_date.localeCompare(y.close_date), closing: (x, y) => x.close_date.localeCompare(y.close_date), az: (x, y) => x.title.localeCompare(y.title), za: (x, y) => y.title.localeCompare(x.title), newest: (x, y) => t(y) - t(x) };
   items.sort(order[sort]);
   if (!items.length) {
     const tookAll = !open.length && browseItems.some(s => s.taken && s.close_date >= todayStr());
@@ -71,17 +76,51 @@ function drawBrowse() {
     return;
   }
   for (const s of items) {
-    // Clicking the link opens the survey and marks it as taken, which moves it to Surveys Already Done.
-    const take = el('a', 'take', 'Take survey');
-    take.href = /^https:\/\//.test(s.link) ? s.link : '#'; take.target = '_blank'; take.rel = 'noopener';
-    take.addEventListener('click', async e => {
-      if (!db.user()) { e.preventDefault(); return; }
-      try { await db.take(s.id); s.taken = true; doneItems = null; writeCache(browseItems); note(''); drawBrowse(); } catch (err) { note('The survey opened, but we could not save that you took it.'); }
-    });
+    const take = el('button', 'take', 'Take survey'); take.type = 'button';
+    take.addEventListener('click', () => openSurvey(s));
     const act = el('span', 'btns'); act.append(take);
     ul.append(banner(s, act));
   }
 }
+
+/* ----- taking a survey inside the hub ----- */
+let viewing = null, viewTimer = null;
+const safeUrl = u => (/^https:\/\//.test(u) || /^about:blank/.test(u)) ? u : '#';
+const embedUrl = u => { try { const x = new URL(u); if (x.hostname === 'docs.google.com' && /viewform/.test(x.pathname)) x.searchParams.set('embedded', 'true'); return x.href; } catch (e) { return u; } };
+
+async function openSurvey(s) {
+  if (!s.tracked) {
+    // Older surveys without tracking: open in a new tab and count it right away, like before.
+    const w = window.open('about:blank', '_blank'); if (w) w.opener = null;
+    try { await db.startTake(s.id); } catch (e) { if (w) w.close(); note('Could not open that survey. Try again.'); scrollTo(0, 0); return; }
+    if (w) w.location = safeUrl(s.link); else note('Your browser blocked the new tab. Allow pop-ups for this site.');
+    s.taken = true; doneItems = null; writeCache(browseItems); drawBrowse(); return;
+  }
+  let code;
+  try { code = await db.startTake(s.id); } catch (e) { note('Could not open that survey. Try again.'); scrollTo(0, 0); return; }
+  viewing = { s, url: safeUrl(String(s.link).replace('HUBCODE', encodeURIComponent(code || ''))) };
+  note(''); location.hash = '#take'; if (currentPage() === 'take') show();
+}
+
+function showTake() {
+  const v = viewing, f = $('#take-frame');
+  $('#take-title').textContent = v.s.title;
+  const n = $('#take-note'); n.className = 'intro'; n.textContent = 'This counts as taken only after you press Submit on the form. Leave the Hub code answer as it is.';
+  f.hidden = false; $('#take-fallback').hidden = false;
+  if (f.dataset.url !== v.url) { f.dataset.url = v.url; f.src = embedUrl(v.url); }
+  $('#take-newtab').href = v.url;
+  clearInterval(viewTimer);
+  viewTimer = setInterval(async () => {
+    try {
+      if (!(await db.takenIds()).includes(v.s.id)) return;
+      clearInterval(viewTimer); v.s.taken = true; doneItems = null; if (browseItems) writeCache(browseItems);
+      f.hidden = true; f.src = 'about:blank'; f.dataset.url = ''; $('#take-fallback').hidden = true;
+      n.className = 'intro ok'; n.textContent = 'Your response was submitted. Thank you.';
+    } catch (e) {}
+  }, 4000);
+}
+function stopTake() { clearInterval(viewTimer); const f = $('#take-frame'); if (f.dataset.url) { f.src = 'about:blank'; f.dataset.url = ''; } }
+$('#take-back').addEventListener('click', () => { viewing = null; location.hash = '#browse'; });
 
 $('#filter-toggle').addEventListener('click', () => {
   const open = $('#filter-panel').hidden;
@@ -106,6 +145,7 @@ function drawDone() {
   if (!doneItems || !doneItems.length) { ul.append(el('li', 'empty', 'You have not taken any surveys yet. When you open one from Open Surveys, it shows up here.')); return; }
   for (const s of doneItems) {
     const act = el('span', 'btns');
+    if (s.tracked) { act.append(el('span', 'done-tag', 'Submitted')); ul.append(banner(s, act)); continue; }
     act.append(takenButton(s, () => {
       doneItems = doneItems.filter(x => x.id !== s.id);
       if (browseItems) { const b = browseItems.find(x => x.id === s.id); if (b) { b.taken = false; writeCache(browseItems); } }
@@ -115,13 +155,47 @@ function drawDone() {
   }
 }
 
+/* ----- the script teachers paste into their Google Form ----- */
+const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+function trackScript(secret) {
+  const c = window.HUB_CONFIG || {};
+  return `const HUB_URL = '${c.url || 'https://example.supabase.co'}/rest/v1/rpc/record_submission';
+const HUB_KEY = '${c.anonKey || 'demo'}';
+const HUB_SECRET = '${secret}';
+const CODE_TITLE = 'Hub code (leave as is)';
+
+// Run this once. It adds the Hub code question, turns on tracking, and prints your link.
+function setup() {
+  const form = FormApp.getActiveForm();
+  let item = form.getItems(FormApp.ItemType.TEXT).filter(i => i.getTitle() === CODE_TITLE)[0];
+  if (!item) item = form.addTextItem().setTitle(CODE_TITLE).setHelpText('Filled in for you. Please do not change it.');
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('onHubSubmit').forForm(form).onFormSubmit().create();
+  const r = form.createResponse().withItemResponse(item.asTextItem().createResponse('HUBCODE'));
+  Logger.log('Paste this link into the Survey Hub:\n' + r.toPrefilledUrl());
+}
+
+// Runs by itself every time someone presses Submit.
+function onHubSubmit(e) {
+  let code = '';
+  e.response.getItemResponses().forEach(ir => { if (ir.getItem().getTitle() === CODE_TITLE) code = String(ir.getResponse() || ''); });
+  UrlFetchApp.fetch(HUB_URL, { method: 'post', contentType: 'application/json', headers: { apikey: HUB_KEY },
+    payload: JSON.stringify({ p_secret: HUB_SECRET, p_code: code, p_email: e.response.getRespondentEmail() || '' }), muteHttpExceptions: true });
+}
+`;
+}
+async function copyText(t, ta) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { if (ta) { ta.select(); try { return document.execCommand('copy'); } catch (e2) {} } return false; }
+}
+
 /* ----- admin ----- */
 async function renderAdmin() {
   const p = $('#pending'), l = $('#live'); p.textContent = ''; l.textContent = '';
   let items; try { items = await db.adminList(); } catch (e) { p.append(el('li', 'empty', 'Could not load surveys.')); return; }
+  const fail = m => { note(m); scrollTo(0, 0); };
   const btn = (label, status, s, cls) => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', async () => {
     b.disabled = true;
-    try { await db.setStatus(s.id, status); note(''); } catch (e) { b.disabled = false; note('That change did not save. Sign in again and try once more.'); scrollTo(0, 0); return; }
+    try { await db.setStatus(s.id, status); note(''); } catch (e) { b.disabled = false; fail('That change did not save. Sign in again and try once more.'); return; }
     browseItems = null;
     if (status === 'approved') {
       try { const r = await db.notify(s.id); note(r.demo ? 'Approved. Demo mode sends no emails.' : 'Approved. Emailed ' + r.sent + (r.sent === 1 ? ' student.' : ' students.')); }
@@ -130,11 +204,45 @@ async function renderAdmin() {
     }
     renderAdmin();
   }); return b; };
+  const featBtn = s => { const b = el('button', 'plain', s.featured ? 'Unfeature' : 'Feature'); b.type = 'button'; b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await db.update(s.id, { featured: !s.featured }); note(''); browseItems = null; renderAdmin(); }
+    catch (e) { b.disabled = false; fail('Only 3 surveys can be featured at once.'); }
+  }); return b; };
+  const info = s => { const pr = s.private || {}, d = el('div', 'admin-info');
+    d.append(el('div', '', 'Research question: ' + (pr.research_question || 'none')));
+    if ((pr.exclude_emails || []).length) d.append(el('div', '', 'Not sent to: ' + pr.exclude_emails.join(', ')));
+    d.append(el('div', '', s.tracked ? 'Opened by ' + s.opened + ', submitted by ' + s.submitted : 'Not tracked yet. A click counts as taken. Use Edit to set up tracking.'));
+    return d; };
+  const editBtn = (s, li) => { const b = el('button', 'plain', 'Edit'); b.type = 'button'; b.addEventListener('click', () => {
+    const open = li.querySelector('.edit'); if (open) { open.remove(); return; }
+    const pr = s.private || {}, secret = pr.secret || randomHex();
+    const f = el('form', 'edit');
+    const field = (label, node) => { f.append(el('label', '', label), node); return node; };
+    const inp = (v, max) => { const i = el('input'); i.value = v || ''; i.maxLength = max; return i; };
+    const cls = field('Class', inp(s.class_name, 30)), time = field('Time', inp(s.completion_time, 20));
+    const tag = el('select'); for (const t of [...new Set([...TAGS, s.tag])]) { const o = el('option', '', t); o.value = t; tag.append(o); } tag.value = s.tag; field('Tag', tag);
+    const link = field('Link (needs HUBCODE for tracking)', inp(s.link, 300));
+    const ta = el('textarea'); ta.readOnly = true; ta.rows = 4; ta.value = trackScript(secret); ta.style.font = '11px monospace';
+    const cp = el('button', 'plain', 'Copy tracking script'); cp.type = 'button';
+    cp.addEventListener('click', async () => { cp.textContent = (await copyText(ta.value, ta)) ? 'Copied' : 'Select and copy it'; });
+    f.append(el('label', '', 'Tracking script for this survey'), ta, cp);
+    const row = el('div', 'row'), save = el('button', '', 'Save'), cancel = el('button', 'plain', 'Cancel'); save.type = 'submit'; cancel.type = 'button';
+    cancel.addEventListener('click', () => f.remove()); row.append(save, cancel); f.append(row);
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); save.disabled = true;
+      const tracked = /HUBCODE/.test(link.value);
+      try { await db.update(s.id, { class_name: cls.value.trim(), completion_time: time.value.trim(), tag: tag.value, link: link.value.trim(), tracked }, tracked || !pr.secret ? { secret } : null); note(''); browseItems = null; renderAdmin(); }
+      catch (err) { save.disabled = false; fail('That did not save.'); }
+    });
+    li.append(f);
+  }); return b; };
+  const row = (s, buttons) => { const a = el('span', 'btns'); const li = banner(s, a, info(s)); a.append(...buttons(li)); return li; };
   const pend = items.filter(s => s.status === 'pending'), live = items.filter(s => s.status === 'approved');
   if (!pend.length) p.append(el('li', 'empty', 'Nothing waiting.'));
-  for (const s of pend) { const a = el('span', 'btns'); a.append(btn('Approve', 'approved', s), btn('Decline', 'declined', s, 'plain')); p.append(banner(s, a)); }
+  for (const s of pend) p.append(row(s, li => [btn('Approve', 'approved', s), btn('Decline', 'declined', s, 'plain'), editBtn(s, li)]));
   if (!live.length) l.append(el('li', 'empty', 'Nothing live.'));
-  for (const s of live) { const a = el('span', 'btns'); a.append(btn('Take down', 'declined', s, 'plain')); l.append(banner(s, a)); }
+  for (const s of live) l.append(row(s, li => [featBtn(s), editBtn(s, li), btn('Take down', 'declined', s, 'plain')]));
 }
 
 /* ----- big sign-in panel (shown instead of everything else until you sign in) ----- */
@@ -217,21 +325,24 @@ $('#optin-box').addEventListener('change', async e => {
 });
 
 /* ----- pages ----- */
-const PAGES = ['browse', 'done', 'upload', 'admin'];
-const currentPage = () => { let p = (location.hash || '#browse').slice(1); if (!PAGES.includes(p)) p = 'browse'; if (p === 'admin' && !db.isAdmin()) p = 'browse'; return p; };
+const PAGES = ['browse', 'done', 'upload', 'admin', 'take'];
+const currentPage = () => { let p = (location.hash || '#browse').slice(1); if (!PAGES.includes(p)) p = 'browse'; if (p === 'admin' && !db.isAdmin()) p = 'browse'; if (p === 'take' && !viewing) p = 'browse'; return p; };
 
 function show() {
   document.body.classList.remove('loading');
   const u = db.user();
   $('#signin-panel').hidden = !!u;
   $('.bar').hidden = !u;
-  if (!u) { for (const p of PAGES) $('#' + p).hidden = true; renderSignIn(); return; }
+  if (!u) { stopTake(); viewing = null; for (const p of PAGES) $('#' + p).hidden = true; renderSignIn(); return; }
   const page = currentPage();
-  for (const p of PAGES) { $('#' + p).hidden = p !== page; $('#tab-' + p).classList.toggle('on', p === page); }
+  for (const p of PAGES) { $('#' + p).hidden = p !== page; const t = $('#tab-' + p); if (t) t.classList.toggle('on', p === page); }
+  if (page !== 'take') stopTake();
   $('#tab-admin').hidden = !db.isAdmin();
   if (page === 'browse') renderBrowse(true);
   if (page === 'done') renderDone(true);
   if (page === 'admin') renderAdmin();
+  if (page === 'upload') setupUpload();
+  if (page === 'take') showTake();
 }
 window.addEventListener('hashchange', () => { note(''); show(); });
 
@@ -248,24 +359,42 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 
 /* ----- upload form ----- */
 const counter = i => i.value.length + '/' + i.maxLength + (i.value.length < i.minLength ? ', at least ' + i.minLength : '');
-for (const f of ['title', 'name', 'desc', 'tag']) {
-  const i = $('#f-' + f), c = $('#c-' + f);
-  i.addEventListener('input', () => c.textContent = counter(i));
-}
+const FIELDS = ['title', 'name', 'desc', 'class', 'time', 'rq'];
+for (const f of FIELDS) { const i = $('#f-' + f), c = $('#c-' + f); i.addEventListener('input', () => c.textContent = counter(i)); }
+for (const t of TAGS) { const o = el('option', '', t); o.value = t; $('#f-tag').append(o); }
 const resetClose = () => { const c = $('#f-close'); c.min = todayStr(); c.max = inDays(180); c.value = inDays(14); };
 resetClose();
+
+let uploadSecret = randomHex(), teacherFor = null, isTeacher = false;
+async function setupUpload() {
+  $('#script').value = trackScript(uploadSecret);
+  const u = db.user(); if (!u) return;
+  if (teacherFor !== u.id) { teacherFor = u.id; try { isTeacher = await db.isTeacher(); } catch (e) { isTeacher = false; } }
+  $('#rq-wrap').hidden = isTeacher; $('#f-rq').required = !isTeacher;
+  $('#ex-wrap').hidden = !isTeacher;
+}
+$('#copy-script').addEventListener('click', async () => {
+  const ok = await copyText($('#script').value, $('#script')); $('#copy-msg').textContent = ok ? 'Copied.' : 'Select the text and copy it.';
+  setTimeout(() => { $('#copy-msg').textContent = ''; }, 3000);
+});
+
 let msgTimer;
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const grades = [...document.querySelectorAll('input[name=grade]:checked')].map(i => +i.value);
   const msg = $('#msg'); clearTimeout(msgTimer);
+  const link = $('#f-link').value.trim();
   if (!grades.length) { msg.textContent = 'Pick at least one grade.'; return; }
-  if (!/^https:\/\//.test($('#f-link').value)) { msg.textContent = 'The link must start with https://'; return; }
+  if (!/^https:\/\//.test(link)) { msg.textContent = 'The link must start with https://'; return; }
+  if (!link.includes('HUBCODE')) { msg.textContent = 'Use the link printed by the setup step. It has HUBCODE in it. Without it we cannot count submissions.'; return; }
+  const exclude = isTeacher ? $('#f-ex').value.split(/[,\s]+/).map(x => x.trim().split('@')[0].toLowerCase()).filter(Boolean).map(x => x + DOMAIN) : [];
   try {
-    await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value.trim(), close_date: $('#f-close').value, grades, link: $('#f-link').value.trim() });
+    await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value,
+      class_name: $('#f-class').value.trim(), completion_time: $('#f-time').value.trim(), close_date: $('#f-close').value, grades, link, tracked: true, secret: uploadSecret,
+      research_question: isTeacher ? '' : $('#f-rq').value.trim(), exclude });
   } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
-  e.target.reset(); resetClose();
-  for (const f of ['title', 'name', 'desc', 'tag']) $('#c-' + f).textContent = counter($('#f-' + f));
+  e.target.reset(); resetClose(); uploadSecret = randomHex(); $('#script').value = trackScript(uploadSecret);
+  for (const f of FIELDS) $('#c-' + f).textContent = counter($('#f-' + f));
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
   clearTimeout(msgTimer); msgTimer = setTimeout(() => { msg.textContent = ''; }, 5000);
 });

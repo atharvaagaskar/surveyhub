@@ -28,6 +28,7 @@ const emailHtml = (s: any) => `<!doctype html><html><body style="margin:0;paddin
   <div style="font-size:14px;color:#555555;padding-top:4px;">by ${esc(s.author_name)}</div>
   <div style="font-size:16px;line-height:1.5;padding-top:8px;">${esc(s.description)}</div>
   <div style="font-size:14px;color:#333333;padding-top:12px;">${esc(gradeText(s.grades))} &nbsp;|&nbsp; ${esc(closes(s.close_date))}</div>
+  ${s.class_name || s.completion_time ? `<div style="font-size:14px;color:#333333;padding-top:4px;">${esc([s.class_name, s.completion_time].filter(Boolean).join("  |  "))}</div>` : ""}
   <div style="padding-top:12px;"><span style="display:inline-block;font-size:14px;color:#333333;border:1px solid #999999;padding:1px 8px;">${esc(s.tag)}</span></div>
 </td></tr>
 <tr><td style="padding-top:16px;"><a href="${SITE}" style="display:block;background:#11314D;color:#ffffff;text-decoration:none;text-align:center;font-size:18px;font-weight:bold;padding:18px 20px;">Open site and take survey</a></td></tr>
@@ -53,7 +54,10 @@ Deno.serve(async (req) => {
 
     const { data: rows, error } = await admin.from("email_prefs").select("email").eq("opted_in", true);
     if (error) throw error;
-    const emails = [...new Set((rows ?? []).map((r) => String(r.email).toLowerCase()))];
+    // Teachers can list students who should not get this survey. They are skipped here.
+    const { data: priv } = await admin.from("survey_private").select("exclude_emails").eq("survey_id", id).maybeSingle();
+    const skip = new Set(((priv?.exclude_emails ?? []) as string[]).map((e) => e.toLowerCase()));
+    const emails = [...new Set((rows ?? []).map((r) => String(r.email).toLowerCase()))].filter((e) => !skip.has(e));
     const html = emailHtml(s);
     const subject = "New survey on the Franklin Survey Hub";
 
