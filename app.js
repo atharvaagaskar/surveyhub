@@ -170,10 +170,10 @@ function drawForm(v, m) {
     if (t !== 'submit') { path.push(t); refresh(); scrollTo(0, 0); return; }
     next.disabled = true; next.textContent = 'Sending...';
     const fields = []; for (const i of path) for (const q of secs[i].qs) fields.push(...q.read());
-    let r; try { r = await db.formSubmit(v.s.id, fields, path); } catch (e2) { r = { ok: false }; }
+    let r; try { r = await db.formSubmit(v.s.id, fields, path); } catch (e2) { r = { ok: false, detail: { status: 'hub error', msg: String(e2 && e2.message || e2) } }; }
     if (r && r.ok) { finish(); scrollTo(0, 0); return; }
     next.disabled = false; refresh();
-    err.textContent = (db.isAdmin() && r && r.detail ? '[admin] Google said ' + r.detail.status + (r.detail.required ? ', required question missing' : '') + '. ' : '') + 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.';
+    err.textContent = (db.isAdmin() && r && r.detail ? '[admin] ' + r.detail.status + (r.detail.required ? ', required question missing' : '') + (r.detail.msg ? ': ' + r.detail.msg : '') + ' ' : '') + 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.';
   };
   refresh();
 }

@@ -67,7 +67,11 @@ function supabaseDb(cfg) {
     async startTake(id) { const { data, error } = await sb.rpc('start_take', { sid: id }); if (error) throw error; return data; },
     async untake(id) { const { error } = await sb.rpc('untake', { sid: id }); if (error) throw error; },
     async formLoad(id) { const { data, error } = await sb.functions.invoke('form-proxy', { body: { action: 'load', survey_id: id } }); if (error) throw error; return data; },
-    async formSubmit(id, fields, path) { const { data, error } = await sb.functions.invoke('form-proxy', { body: { action: 'submit', survey_id: id, fields, path } }); if (error) throw error; return data; },
+    async formSubmit(id, fields, path) {
+      const { data, error } = await sb.functions.invoke('form-proxy', { body: { action: 'submit', survey_id: id, fields, path } });
+      if (error) { let m = error.message || ''; try { const j = await error.context.json(); m = j.error || m; } catch (e) {} return { ok: false, detail: { status: 'function error', msg: m } }; }
+      return data;
+    },
     /* how is 'embed' (the form reloaded after Submit) or 'self' (student says they finished in a new tab). */
     async confirmTake(id, how) { const { data, error } = await sb.rpc('confirm_take', { sid: id, how }); if (error) throw error; return !!data; },
     async getOptIn() { const { data } = await sb.from('email_prefs').select('opted_in').maybeSingle(); return !!(data && data.opted_in); },
