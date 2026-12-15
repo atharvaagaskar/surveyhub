@@ -67,10 +67,11 @@ Deno.serve(async (req) => {
     // The survey is read as the student, so the same rules apply (approved, not excluded).
     const { data: s } = await userClient.from("surveys").select("id,link,close_date").eq("id", body.survey_id).maybeSingle();
     if (!s || s.close_date < new Date().toISOString().slice(0, 10)) return json({ error: "not available" }, 404);
-    const form: any = await fetchForm(s.link);
-    if (form.reason) return json({ ok: false, reason: form.reason });
+    let form: any = await fetchForm(s.link);
+    if (form.reason) form = await fetchForm(s.link);               // Google sometimes answers once with a different page
+    if (form.reason) return json({ ok: false, reason: form.reason, detail: { status: "could not read the form", msg: form.reason } });
     const model = build(form.d);
-    if (!model) return json({ ok: false, reason: "unsupported" });
+    if (!model) return json({ ok: false, reason: "unsupported", detail: { status: "form has a question type the hub cannot show", msg: "unsupported" } });
 
     if (body.action === "load") return json({ ok: true, model });
 
@@ -86,13 +87,14 @@ Deno.serve(async (req) => {
       params.set("partialResponse", `[null,null,"${form.fbzx}"]`);
       // Some links are the form's edit address. The page data holds the real public address ("e/1FAIp...").
       const pub = typeof form.d?.[14] === "string" && /^e\/[\w-]+$/.test(form.d[14]) ? `https://docs.google.com/forms/${form.d[14]}` : form.url.replace(/\/viewform.*$/, "");
-      const res = await fetch(`${pub}/formResponse`, { method: "POST", redirect: "follow", body: params,
+      const target = `${pub}/formResponse`;
+      const res = await fetch(target, { method: "POST", redirect: "follow", body: params,
         headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA, "Referer": `${pub}/viewform` } });
       const text = await res.text();
       // Google answers 200 with its confirmation page when the response is saved, and 400 when something was wrong.
       const complained = /This is a required question|freebirdFormviewerViewItemsItemErrorMessage/i.test(text);
       const recorded = res.ok && !complained;
-      if (!recorded) return json({ ok: false, reason: "rejected", detail: { status: res.status, required: complained, url: res.url.slice(0, 90), msg: text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) } });
+      if (!recorded) return json({ ok: false, reason: "rejected", detail: { status: res.status, required: complained, url: res.url.slice(0, 90), sent: [...params.keys()].join(" ").slice(0, 200), msg: text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) } });
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       await admin.from("takes").upsert({ survey_id: s.id, user_id: user.id }, { onConflict: "survey_id,user_id", ignoreDuplicates: true });
       await admin.from("opens").update({ submitted_at: new Date().toISOString(), method: "form" }).eq("survey_id", s.id).eq("user_id", user.id).is("submitted_at", null);

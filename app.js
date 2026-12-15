@@ -173,7 +173,7 @@ function drawForm(v, m) {
     let r; try { r = await db.formSubmit(v.s.id, fields, path); } catch (e2) { r = { ok: false, detail: { status: 'hub error', msg: String(e2 && e2.message || e2) } }; }
     if (r && r.ok) { finish(); scrollTo(0, 0); return; }
     next.disabled = false; refresh();
-    err.textContent = (db.isAdmin() && r && r.detail ? '[admin] ' + r.detail.status + (r.detail.required ? ', required question missing' : '') + (r.detail.msg ? ': ' + r.detail.msg : '') + ' ' : '') + 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.';
+    err.textContent = 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.' + (r && r.detail ? ' (' + r.detail.status + (r.detail.required ? ', required question missing' : '') + (r.detail.msg ? ': ' + r.detail.msg : '') + (db.isAdmin() && r.detail.sent ? ' | sent: ' + r.detail.sent : '') + ')' : ' (no details)');
   };
   refresh();
 }
