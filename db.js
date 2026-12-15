@@ -66,6 +66,8 @@ function supabaseDb(cfg) {
     /* Returns the one-time code for the form, or null when this survey is not set up for tracking. */
     async startTake(id) { const { data, error } = await sb.rpc('start_take', { sid: id }); if (error) throw error; return data; },
     async untake(id) { const { error } = await sb.rpc('untake', { sid: id }); if (error) throw error; },
+    async formLoad(id) { const { data, error } = await sb.functions.invoke('form-proxy', { body: { action: 'load', survey_id: id } }); if (error) throw error; return data; },
+    async formSubmit(id, fields, path) { const { data, error } = await sb.functions.invoke('form-proxy', { body: { action: 'submit', survey_id: id, fields, path } }); if (error) throw error; return data; },
     /* how is 'embed' (the form reloaded after Submit) or 'self' (student says they finished in a new tab). */
     async confirmTake(id, how) { const { data, error } = await sb.rpc('confirm_take', { sid: id, how }); if (error) throw error; return !!data; },
     async getOptIn() { const { data } = await sb.from('email_prefs').select('opted_in').maybeSingle(); return !!(data && data.opted_in); },
@@ -97,7 +99,7 @@ function demoDb() {
   const K = 'hub.demo.surveys', U = 'hub.demo.user', T = 'hub.demo.takes';
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const mk = (id, title, author_name, description, tag, close_date, grades, status, extra) => ({ id, title, author_name, description, tag, close_date, grades, status, link: 'https://forms.gle/example', created_at: Date.now() - id * 1e6, class_name: 'Biology', completion_time: 'About 3 minutes', featured: false, tracked: false, ...(extra || {}) });
+  const mk = (id, title, author_name, description, tag, close_date, grades, status, extra) => ({ id, title, author_name, description, tag, close_date, grades, status, link: 'https://forms.gle/example', created_at: Date.now() - id * 1e6, class_name: 'Biology', completion_time: 'About 3 minutes', featured: false, tracked: true, ...(extra || {}) });
   const seed = () => [
     mk(1, 'Sleep and school performance', 'Maya R.', 'How many hours students sleep on school nights and how it affects their day.', 'Sleep', inDays(9), [10, 11, 12], 'approved', { featured: true, tracked: true, link: 'about:blank', class_name: 'Psychology' }),
     mk(2, 'Phones in class', 'Daniel O.', 'Do phones help or distract during lessons? Takes about two minutes.', 'School policy', inDays(3), [9, 10, 11, 12], 'approved'),
@@ -142,6 +144,18 @@ function demoDb() {
       return r.code;
     },
     async confirmTake(id, how) { await this._mark(id, current.id); return true; },
+    async formLoad(id) {
+      if (id === 3) return { ok: false, reason: 'signin' };
+      return { ok: true, model: { title: 'Demo form', description: 'A short demo.', sections: [
+        { title: '', description: '', items: [
+          { kind: 'radio', title: 'Do you ride the bus?', help: '', id: 11, required: true, options: [{ label: 'Yes', other: false, goto: null }, { label: 'No', other: false, goto: 'submit' }] },
+          { kind: 'para', title: 'Why?', help: 'Optional', id: 12, required: false }] },
+        { title: 'More', description: 'Second page', items: [
+          { kind: 'scale', title: 'How is it?', help: '', id: 13, required: true, options: ['1', '2', '3'], low: 'Bad', high: 'Good' },
+          { kind: 'check', title: 'Pick', help: '', id: 14, required: false, options: [{ label: 'A', other: false, goto: null }, { label: '', other: true, goto: null }] },
+          { kind: 'grid', title: 'Grid', help: '', multi: false, cols: ['1st', '2nd'], rows: [{ id: 15, title: 'Math', required: false }] }] }] } };
+    },
+    async formSubmit(id, fields, path) { window.__submitted = { fields, path }; await this._mark(id, current.id); return { ok: true }; },
     async _mark(id, u) { const t = read(T, {}); t[u] = [...new Set([...(t[u] || []), id])]; write(T, t); },
     /* Demo only: pretends the form's Submit script fired. */
     async _submit(code) { const r = read('hub.demo.opens', []).find(x => x.code === code); if (r) await this._mark(r.id, r.u); },

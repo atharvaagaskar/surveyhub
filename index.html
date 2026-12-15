@@ -6,7 +6,7 @@
 <title>Franklin Survey Hub</title>
 <link rel="preconnect" href="https://fqxwohblurfjzhwhcjcd.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261215c">
+<link rel="stylesheet" href="style.css?v=20261215d">
 </head>
 <body class="loading">
 <header>
@@ -70,9 +70,10 @@
       <h2 id="take-title"></h2>
     </div>
     <p id="take-note" class="intro"></p>
-    <iframe id="take-frame" title="Survey form"></iframe>
+    <form id="take-form" class="qform" hidden></form>
+    <iframe id="take-frame" title="Survey form" hidden></iframe>
     <div id="take-fallback" class="fallback">
-      <p class="intro">Form blank, or asking you to sign in? Some forms are limited to Google accounts and cannot load here. <a id="take-newtab" href="#" target="_blank" rel="noopener">Open it in a new tab</a>, then come back and press the button.</p>
+      <p class="intro" id="take-why">This form is limited to Google accounts, so it cannot be shown here. <a id="take-newtab" href="#" target="_blank" rel="noopener">Open it in a new tab</a>, fill it out, then come back and press the button.</p>
       <button type="button" class="plain" id="take-self">I finished it in the new tab</button>
       <p id="take-selfmsg" class="hint" role="status"></p>
     </div>
@@ -149,8 +150,8 @@
 <footer>Made by Atharva Agaskar</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261215c"></script>
-<script src="db.js?v=20261215c"></script>
-<script src="app.js?v=20261215c"></script>
+<script src="config.js?v=20261215d"></script>
+<script src="db.js?v=20261215d"></script>
+<script src="app.js?v=20261215d"></script>
 </body>
 </html>

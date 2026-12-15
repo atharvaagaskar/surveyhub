@@ -301,3 +301,7 @@ language sql stable security definer set search_path = public as $$
          (select count(*) from public.opens o where o.survey_id = s.id and o.method = 'self')
   from public.surveys s where public.is_admin()
 $$;
+
+-- v5: the form-proxy function records takes with the service role.
+grant insert, select on public.takes to service_role;
+grant select, update on public.opens to service_role;

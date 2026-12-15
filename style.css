@@ -142,3 +142,36 @@ select{font:inherit;padding:8px;border:1px solid #1a1a1a;border-radius:0;backgro
 
 .fallback{margin-top:14px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .fallback .intro{margin:0}
+
+/* admin cards */
+.tag{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.foot{flex-wrap:wrap}
+.admin-li .foot{flex-direction:column;align-items:stretch;gap:10px}
+.admin-li .foot .tag{align-self:flex-start}
+.admin-li .btns{flex-wrap:nowrap;justify-content:stretch;width:100%}
+.admin-li .btns button{flex:1;padding:7px 6px}
+.admin-li .admin-info{display:flex;flex-direction:column;gap:3px;margin-top:10px}
+.admin-info b{font-weight:700}
+.admin-li .top{min-height:1.3em}
+
+/* form shown inside the hub */
+.qform{max-width:640px;display:flex;flex-direction:column;gap:18px}
+.qform h3{margin:0;font-size:17px}
+.qform .qdesc{margin:0;color:#444;white-space:pre-wrap}
+.q{display:flex;flex-direction:column;gap:6px;border:1px solid #1a1a1a;padding:14px 16px}
+.q .qt{font-weight:700;font-size:16px}
+.q .qt i{font-style:normal;color:#a00;margin-left:4px}
+.q .qh{margin:0;font-size:13px;color:#666}
+.q label.opt{display:flex;gap:8px;align-items:center;margin:0;font-weight:400;font-size:16px}
+.q label.opt input{width:auto;margin:0}
+.q label.opt input[type=text]{width:100%}
+.q.bad{border-color:#a00}
+.qerr{margin:0;color:#a00;min-height:1.3em;font-size:14px}
+.qnav{display:flex;gap:10px}
+.scale{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.scale label.opt{flex-direction:column;gap:2px}
+.scale .end{font-size:13px;color:#555}
+.qgrid{border-collapse:collapse;width:100%;font-size:14px}
+.qgrid th,.qgrid td{border:1px solid #ccc;padding:6px 8px;text-align:center}
+.qgrid th:first-child,.qgrid td:first-child{text-align:left}
+.qgrid input{width:auto;margin:0}

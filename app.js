@@ -11,7 +11,7 @@ function note(text) { const n = $('#notice'); n.textContent = text || ''; n.hidd
 const fmtTime = t => !t ? '' : /^\d+$/.test(t) ? 'Takes ' + t + (+t === 1 ? ' minute' : ' minutes') : 'Time: ' + t;
 const TAGS = ['Advocacy', 'Arts', 'Business', 'Climate', 'Data Science', 'Education', 'Health', 'Policy', 'School Life', 'Science', 'Sports', 'Technology'];
 function banner(s, actions, extra) {
-  const li = el('li');
+  const li = el('li', extra ? 'admin-li' : '');
   const top = el('div', 'top'); top.append(el('span', '', s.class_name || ''), el('span', 'feat', s.featured ? 'Featured' : ''));
   li.append(top, el('h2', '', s.title), el('p', 'by', 'by ' + s.author_name), el('p', 'desc', s.description),
     el('p', 'when', gradeText(s.grades) + '  |  ' + closes(s.close_date)), el('p', 'meta', fmtTime(s.completion_time)));
@@ -103,43 +103,140 @@ async function openSurvey(s) {
   note(''); location.hash = '#take'; if (currentPage() === 'take') show();
 }
 
-/* The form is shown in an iframe. Google loads the form once, and loads a new page when Submit is pressed.
-   We cannot read inside the frame, but we can count those loads. The second one means it was submitted. */
-let loads = 0, openedAt = 0, confirming = false, confirmTimer = null;
-async function confirmNow(how) {
+/* The hub draws the form's questions itself and sends the answers to Google through a Supabase function.
+   A take is saved only after Google says the response was recorded. */
+let confirming = false;
+async function confirmSelf() {
   if (!viewing || confirming) return false;
   confirming = true;
-  try {
-    const ok = await db.confirmTake(viewing.s.id, how);
-    if (!ok) return false;
-    clearTimeout(confirmTimer); const v = viewing; v.s.taken = true; doneItems = null; if (browseItems) writeCache(browseItems);
-    const f = $('#take-frame'); f.hidden = true; f.src = 'about:blank'; f.dataset.url = ''; $('#take-fallback').hidden = true;
-    const n = $('#take-note'); n.className = 'intro ok'; n.textContent = 'Your response was submitted. Thank you.';
-    return true;
-  } catch (e) { return false; } finally { confirming = false; }
+  try { if (!(await db.confirmTake(viewing.s.id, 'self'))) return false; finish(); return true; }
+  catch (e) { return false; } finally { confirming = false; }
 }
-$('#take-frame').addEventListener('load', () => {
-  const f = $('#take-frame'); if (!f.dataset.url || !viewing) return;
-  loads++;
-  if (loads < 2) return;
-  const wait = Math.max(0, 8500 - (Date.now() - openedAt));   // the server wants a few seconds to have passed
-  clearTimeout(confirmTimer); confirmTimer = setTimeout(() => confirmNow('embed'), wait);
-});
+function finish() {
+  const v = viewing; v.s.taken = true; doneItems = null; if (browseItems) writeCache(browseItems);
+  const f = $('#take-frame'); f.hidden = true; f.src = 'about:blank'; f.dataset.url = '';
+  $('#take-form').hidden = true; $('#take-fallback').hidden = true;
+  const n = $('#take-note'); n.className = 'intro ok'; n.textContent = 'Your response was submitted. Thank you.';
+}
 $('#take-self').addEventListener('click', async () => {
   const m = $('#take-selfmsg'); m.textContent = '';
-  if (!(await confirmNow('self'))) m.textContent = 'Give it a minute after opening the form, then press the button again.';
+  if (!(await confirmSelf())) m.textContent = 'Give it a minute after opening the form, then press the button again.';
 });
 
-function showTake() {
-  const v = viewing, f = $('#take-frame');
+async function showTake() {
+  const v = viewing; if (!v) return;
   $('#take-title').textContent = v.s.title;
-  const n = $('#take-note'); n.className = 'intro'; n.textContent = 'Fill out the form below and press Submit. It counts as taken once the form says your response was recorded.';
-  f.hidden = false; $('#take-fallback').hidden = false; $('#take-selfmsg').textContent = '';
-  $('#take-newtab').href = v.url;
-  if (f.dataset.url !== v.url) { loads = 0; openedAt = Date.now(); f.dataset.url = v.url; f.src = embedUrl(v.url); }
+  const n = $('#take-note'); n.className = 'intro';
+  if (v.rendered) return;
+  $('#take-form').hidden = true; $('#take-frame').hidden = true; $('#take-fallback').hidden = true;
+  n.textContent = 'Loading the form...';
+  let r; try { r = await db.formLoad(v.s.id); } catch (e) { r = { ok: false, reason: 'error' }; }
+  if (viewing !== v) return;
+  v.rendered = true;
+  if (r && r.ok) { n.textContent = 'Answer the questions and press Submit. It counts once Google confirms your answers were recorded.'; drawForm(v, r.model); }
+  else drawFallback(v, r && r.reason);
 }
-function stopTake() { clearTimeout(confirmTimer); const f = $('#take-frame'); if (f.dataset.url) { f.dataset.url = ''; f.src = 'about:blank'; } }
-$('#take-back').addEventListener('click', () => { viewing = null; location.hash = '#browse'; });
+
+function drawFallback(v, reason) {
+  const n = $('#take-note'); n.textContent = 'This form cannot be filled out inside the hub.';
+  $('#take-why').firstChild.textContent = reason === 'signin' ? 'This form is limited to Google accounts, so it cannot be shown here. ' : 'This form could not be loaded here. ';
+  $('#take-newtab').href = v.url; $('#take-fallback').hidden = false; $('#take-selfmsg').textContent = '';
+}
+
+function drawForm(v, m) {
+  const form = $('#take-form'); form.textContent = ''; form.hidden = false;
+  if (m.description) form.append(el('p', 'qdesc', m.description));
+  const secs = m.sections.map(sec => {
+    const box = el('div', 'qsec'); box.hidden = true;
+    if (sec.title) box.append(el('h3', '', sec.title)); if (sec.description) box.append(el('p', 'qdesc', sec.description));
+    const qs = sec.items.map(q => question(q, box)); box.style.display = 'flex'; box.style.flexDirection = 'column'; box.style.gap = '18px';
+    form.append(box); return { box, qs };
+  });
+  const err = el('p', 'qerr'); err.setAttribute('role', 'alert');
+  const nav = el('div', 'qnav'), back = el('button', 'plain', 'Back'), next = el('button', '', 'Next');
+  back.type = 'button'; next.type = 'submit'; nav.append(back, next); form.append(err, nav);
+  let path = [0];
+  const cur = () => path[path.length - 1];
+  const target = () => { const sec = secs[cur()]; for (const q of sec.qs) { const g = q.goto && q.goto(); if (g != null) return g; } return cur() + 1 < secs.length ? cur() + 1 : 'submit'; };
+  const refresh = () => { secs.forEach((x, i) => { x.box.hidden = i !== cur(); }); back.hidden = path.length < 2; next.textContent = target() === 'submit' ? 'Submit' : 'Next'; };
+  form.oninput = form.onchange = refresh;
+  back.onclick = () => { path.pop(); err.textContent = ''; refresh(); scrollTo(0, 0); };
+  form.onsubmit = async e => {
+    e.preventDefault(); err.textContent = '';
+    const sec = secs[cur()]; let ok = true;
+    for (const q of sec.qs) if (!q.check()) ok = false;
+    if (!ok) { err.textContent = 'Please answer the questions marked with a red star.'; return; }
+    const t = target();
+    if (t !== 'submit') { path.push(t); refresh(); scrollTo(0, 0); return; }
+    next.disabled = true; next.textContent = 'Sending...';
+    const fields = []; for (const i of path) for (const q of secs[i].qs) fields.push(...q.read());
+    let r; try { r = await db.formSubmit(v.s.id, fields, path); } catch (e2) { r = { ok: false }; }
+    if (r && r.ok) { finish(); scrollTo(0, 0); return; }
+    next.disabled = false; refresh();
+    err.textContent = 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.';
+  };
+  refresh();
+}
+
+/* One question. Returns { check(), read(), goto() }. Names are Google's own entry.ID names. */
+function question(q, box) {
+  const wrap = el('div', 'q'); box.append(wrap);
+  const nm = 'entry.' + q.id;
+  const title = (t, req) => { const x = el('div', 'qt', t); if (req) x.append(el('i', '', '*')); wrap.append(x); if (q.help) wrap.append(el('p', 'qh', q.help)); };
+  const bad = on => wrap.classList.toggle('bad', on);
+  const out = { check: () => true, read: () => [], goto: null };
+  if (q.kind === 'text-block') { wrap.className = 'q info'; wrap.style.border = '0'; wrap.style.padding = '0'; wrap.append(el('div', 'qt', q.title)); if (q.help) wrap.append(el('p', 'qdesc', q.help)); return out; }
+  if (q.kind === 'grid') {
+    title(q.title, q.rows.some(r => r.required));
+    const tb = el('table', 'qgrid'), hd = el('tr'); hd.append(el('th')); for (const c of q.cols) hd.append(el('th', '', c)); tb.append(hd);
+    const inputs = [];
+    q.rows.forEach(r => { const tr = el('tr'); tr.append(el('td', '', r.title));
+      q.cols.forEach(c => { const td = el('td'), i = el('input'); i.type = q.multi ? 'checkbox' : 'radio'; i.name = 'g' + r.id; i.value = c; i.setAttribute('aria-label', r.title + ' ' + c); td.append(i); tr.append(td); inputs.push([r, i]); });
+      tb.append(tr); });
+    wrap.append(tb);
+    out.check = () => { const miss = q.rows.some(r => r.required && !inputs.some(([rr, i]) => rr === r && i.checked)); bad(miss); return !miss; };
+    out.read = () => inputs.filter(([, i]) => i.checked).map(([r, i]) => ['entry.' + r.id, i.value]);
+    return out;
+  }
+  title(q.title, q.required);
+  if (q.kind === 'text' || q.kind === 'para') {
+    const i = q.kind === 'para' ? el('textarea') : el('input'); if (q.kind === 'para') i.rows = 3; else i.type = 'text'; wrap.append(i);
+    out.check = () => { const miss = q.required && !i.value.trim(); bad(miss); return !miss; };
+    out.read = () => i.value.trim() ? [[nm, i.value.trim()]] : [];
+  } else if (q.kind === 'radio' || q.kind === 'check') {
+    const multi = q.kind === 'check', rows = [];
+    q.options.forEach(o => {
+      const lab = el('label', 'opt'), i = el('input'); i.type = multi ? 'checkbox' : 'radio'; i.name = 'q' + q.id; lab.append(i);
+      let other = null;
+      if (o.other) { lab.append('Other:'); other = el('input'); other.type = 'text'; other.setAttribute('aria-label', 'Other'); other.addEventListener('input', () => { i.checked = true; }); lab.append(other); }
+      else lab.append(o.label);
+      wrap.append(lab); rows.push({ o, i, other });
+    });
+    out.check = () => { const miss = q.required && !rows.some(r => r.i.checked); bad(miss); return !miss; };
+    out.read = () => rows.filter(r => r.i.checked).flatMap(r => r.other ? [[nm, '__other_option__'], [nm + '.other_option_response', r.other.value]] : [[nm, r.o.label]]);
+    if (!multi) out.goto = () => { const r = rows.find(x => x.i.checked); return r ? r.o.goto : null; };
+  } else if (q.kind === 'select') {
+    const sel = el('select'); sel.append(el('option', '', 'Choose')); sel.firstChild.value = '';
+    q.options.forEach(o => { const op = el('option', '', o.label); op.value = o.label; sel.append(op); }); wrap.append(sel);
+    out.check = () => { const miss = q.required && !sel.value; bad(miss); return !miss; };
+    out.read = () => sel.value ? [[nm, sel.value]] : [];
+    out.goto = () => { const o = q.options.find(x => x.label === sel.value); return o ? o.goto : null; };
+  } else if (q.kind === 'scale') {
+    const row = el('div', 'scale'); if (q.low) row.append(el('span', 'end', q.low)); const ins = [];
+    q.options.forEach(v => { const lab = el('label', 'opt'), i = el('input'); i.type = 'radio'; i.name = 'q' + q.id; i.value = v; lab.append(el('span', '', v), i); row.append(lab); ins.push(i); });
+    if (q.high) row.append(el('span', 'end', q.high)); wrap.append(row);
+    out.check = () => { const miss = q.required && !ins.some(i => i.checked); bad(miss); return !miss; };
+    out.read = () => { const i = ins.find(x => x.checked); return i ? [[nm, i.value]] : []; };
+  } else if (q.kind === 'date' || q.kind === 'time') {
+    const i = el('input'); i.type = q.kind; i.style.maxWidth = '220px'; wrap.append(i);
+    out.check = () => { const miss = q.required && !i.value; bad(miss); return !miss; };
+    out.read = () => { if (!i.value) return []; if (q.kind === 'date') { const [y, m, d] = i.value.split('-').map(Number); return [[nm + '_year', String(y)], [nm + '_month', String(m)], [nm + '_day', String(d)]]; } const [h, mi] = i.value.split(':').map(Number); return [[nm + '_hour', String(h)], [nm + '_minute', String(mi)]]; };
+  }
+  return out;
+}
+
+function stopTake() { const f = $('#take-frame'); if (f.dataset.url) { f.dataset.url = ''; f.src = 'about:blank'; } }
+$('#take-back').addEventListener('click', () => { viewing = null; $('#take-form').hidden = true; location.hash = '#browse'; });
 
 $('#filter-toggle').addEventListener('click', () => {
   const open = $('#filter-panel').hidden;
@@ -196,9 +293,10 @@ async function renderAdmin() {
     catch (e) { b.disabled = false; fail('Only 3 surveys can be featured at once.'); }
   }); return b; };
   const info = s => { const pr = s.private || {}, d = el('div', 'admin-info');
-    d.append(el('div', '', 'Research question: ' + (pr.research_question || 'none')));
-    if ((pr.exclude_emails || []).length) d.append(el('div', '', 'Not sent to: ' + pr.exclude_emails.join(', ')));
-    d.append(el('div', '', 'Opened by ' + s.opened + ', submitted by ' + s.submitted + (s.self ? ' (' + s.self + ' said they finished in a new tab)' : '')));
+    const line = (k, v) => { const x = el('div'); x.append(el('b', '', k + ': '), v); d.append(x); };
+    line('Research question', pr.research_question || 'none');
+    if ((pr.exclude_emails || []).length) line('Not sent to', pr.exclude_emails.map(e => e.split('@')[0]).join(', '));
+    line('Opened / submitted', s.opened + ' / ' + s.submitted + (s.self ? ' (' + s.self + ' self-reported)' : ''));
     return d; };
   const editBtn = (s, li) => { const b = el('button', 'plain', 'Edit'); b.type = 'button'; b.addEventListener('click', () => {
     const open = li.querySelector('.edit'); if (open) { open.remove(); return; }
