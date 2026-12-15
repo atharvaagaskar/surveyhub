@@ -251,3 +251,53 @@ create or replace function public.student_directory() returns table (name text, 
 language sql stable security definer set search_path = public as $f$
   select s.name, s.email from public.students s where public.is_teacher() order by s.name
 $f$;
+
+-- ===== v4: no Apps Script. The embedded form's own reload after Submit is the signal. =====
+
+update public.surveys set tracked = true;
+alter table public.surveys alter column tracked set default true;
+alter table public.opens add column if not exists method text;
+
+create or replace function public.confirm_take(sid uuid, how text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare o public.opens; wait interval;
+begin
+  if not public.is_franklin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  wait := case when how = 'self' then interval '30 seconds' else interval '8 seconds' end;
+  select * into o from public.opens where survey_id = sid and user_id = auth.uid() order by opened_at desc limit 1;
+  if not found or o.opened_at > now() - wait then return false; end if;
+  insert into public.takes (survey_id, user_id) values (sid, auth.uid()) on conflict do nothing;
+  update public.opens set submitted_at = now(), method = case when how = 'self' then 'self' else 'embed' end where code = o.code and submitted_at is null;
+  return true;
+end $$;
+
+-- Uploads: whole-number minutes, no tracking secret needed any more.
+create or replace function public.add_survey(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare sid uuid; excl text[] := '{}'; rq text := coalesce(p ->> 'research_question','');
+begin
+  if not public.is_franklin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if not (p ->> 'tag') = any (array['Advocacy','Arts','Business','Climate','Data Science','Education','Health','Policy','School Life','Science','Sports','Technology']) then
+    raise exception 'pick a tag from the list' using errcode = '23514'; end if;
+  if coalesce(p ->> 'completion_time','') !~ '^[0-9]{1,3}$' then raise exception 'minutes must be a whole number' using errcode = '23514'; end if;
+  if public.is_teacher() then
+    select coalesce(array_agg(lower(trim(x))), '{}') into excl from jsonb_array_elements_text(coalesce(p -> 'exclude','[]'::jsonb)) x;
+  elsif char_length(rq) < 15 or char_length(rq) > 300 then
+    raise exception 'research question is required' using errcode = '23514'; end if;
+  insert into public.surveys (title, author_name, description, tag, link, close_date, grades, class_name, completion_time, tracked, status, created_by)
+  values (p ->> 'title', p ->> 'author_name', p ->> 'description', p ->> 'tag', p ->> 'link', (p ->> 'close_date')::date,
+          (select array_agg(x::int) from jsonb_array_elements_text(p -> 'grades') x), coalesce(p ->> 'class_name',''),
+          p ->> 'completion_time', true, 'pending', auth.uid())
+  returning id into sid;
+  insert into public.survey_private (survey_id, research_question, exclude_emails, secret) values (sid, rq, excl, null);
+  return sid;
+end $$;
+
+drop function if exists public.survey_stats();
+create or replace function public.survey_stats() returns table (survey_id uuid, opened bigint, submitted bigint, self_reported bigint)
+language sql stable security definer set search_path = public as $$
+  select s.id, (select count(distinct o.user_id) from public.opens o where o.survey_id = s.id),
+         (select count(*) from public.takes t where t.survey_id = s.id),
+         (select count(*) from public.opens o where o.survey_id = s.id and o.method = 'self')
+  from public.surveys s where public.is_admin()
+$$;

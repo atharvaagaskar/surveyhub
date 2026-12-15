@@ -66,6 +66,8 @@ function supabaseDb(cfg) {
     /* Returns the one-time code for the form, or null when this survey is not set up for tracking. */
     async startTake(id) { const { data, error } = await sb.rpc('start_take', { sid: id }); if (error) throw error; return data; },
     async untake(id) { const { error } = await sb.rpc('untake', { sid: id }); if (error) throw error; },
+    /* how is 'embed' (the form reloaded after Submit) or 'self' (student says they finished in a new tab). */
+    async confirmTake(id, how) { const { data, error } = await sb.rpc('confirm_take', { sid: id, how }); if (error) throw error; return !!data; },
     async getOptIn() { const { data } = await sb.from('email_prefs').select('opted_in').maybeSingle(); return !!(data && data.opted_in); },
     async setOptIn(v) { const { error } = await sb.from('email_prefs').upsert({ user_id: current.id, email: current.email, opted_in: v, updated_at: new Date().toISOString() }); if (error) throw error; },
     async notify(id) { const { data, error } = await sb.functions.invoke('notify-new-survey', { body: { id } }); if (error) throw error; if (data && data.error) throw new Error(data.error); return data; },
@@ -76,7 +78,7 @@ function supabaseDb(cfg) {
       ]);
       if (a.error) throw a.error;
       const st = {}; for (const r of ((b && b.data) || [])) st[r.survey_id] = r;
-      return a.data.map(x => { const p = Array.isArray(x.survey_private) ? x.survey_private[0] : x.survey_private; return { ...x, private: p || null, opened: st[x.id] ? Number(st[x.id].opened) : 0, submitted: st[x.id] ? Number(st[x.id].submitted) : 0 }; });
+      return a.data.map(x => { const p = Array.isArray(x.survey_private) ? x.survey_private[0] : x.survey_private; return { ...x, private: p || null, opened: st[x.id] ? Number(st[x.id].opened) : 0, submitted: st[x.id] ? Number(st[x.id].submitted) : 0, self: st[x.id] ? Number(st[x.id].self_reported) : 0 }; });
     },
     async update(id, f, priv) {
       const { data, error } = await sb.from('surveys').update(f).eq('id', id).select('id');
@@ -97,7 +99,7 @@ function demoDb() {
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const mk = (id, title, author_name, description, tag, close_date, grades, status, extra) => ({ id, title, author_name, description, tag, close_date, grades, status, link: 'https://forms.gle/example', created_at: Date.now() - id * 1e6, class_name: 'Biology', completion_time: 'About 3 minutes', featured: false, tracked: false, ...(extra || {}) });
   const seed = () => [
-    mk(1, 'Sleep and school performance', 'Maya R.', 'How many hours students sleep on school nights and how it affects their day.', 'Sleep', inDays(9), [10, 11, 12], 'approved', { featured: true, tracked: true, link: 'about:blank?HUBCODE', class_name: 'Psychology' }),
+    mk(1, 'Sleep and school performance', 'Maya R.', 'How many hours students sleep on school nights and how it affects their day.', 'Sleep', inDays(9), [10, 11, 12], 'approved', { featured: true, tracked: true, link: 'about:blank', class_name: 'Psychology' }),
     mk(2, 'Phones in class', 'Daniel O.', 'Do phones help or distract during lessons? Takes about two minutes.', 'School policy', inDays(3), [9, 10, 11, 12], 'approved'),
     mk(3, 'Lunch line wait times', 'Priya S.', 'Quick questions about how long you wait for lunch and what you buy.', 'Cafeteria', inDays(14), [9, 10], 'approved', { class_name: 'Statistics', completion_time: '1 minute' }),
     mk(4, 'Part-time jobs and homework', 'Chris L.', 'For students who work while in school. How do you balance both?', 'Jobs', inDays(20), [11, 12], 'approved'),
@@ -131,7 +133,7 @@ function demoDb() {
     },
     async takenIds() { return read(T, {})[current ? current.id : ''] || []; },
     async isTeacher() { return !!current && (current.email === ADMIN_EMAIL || current.email.startsWith('teacher')); },
-    async directory() { return [{ name: 'Maya Faktorovich', email: '2028mfaktorovich@franklinjc.org' }, { name: 'Maya Sabag', email: '2028msabag@franklinjc.org' }, { name: 'Max Bacon', email: '2030mbacon@franklinjc.org' }]; },
+    async directory() { return [['Maya Faktorovich', '2028mfaktorovich'], ['Maya Sabag', '2028msabag'], ['Molly Faren', '2028mfaren'], ['Paula Rosenband', '2028prosenband'], ['Max Bacon', '2030mbacon']].map(([name, u]) => ({ name, email: u + '@franklinjc.org' })); },
     async add(s) { const { secret, research_question, exclude, ...row } = s; write(K, [{ ...row, id: Date.now(), status: 'pending', featured: false, created_at: Date.now(), private: { research_question: research_question || '', exclude_emails: exclude || [], secret } }, ...all()]); },
     async startTake(id) {
       const s = all().find(x => x.id === id);
@@ -139,6 +141,7 @@ function demoDb() {
       const o = read('hub.demo.opens', []); let r = o.find(x => x.id === id && x.u === current.id); if (!r) { r = { id, u: current.id, code: 'code-' + id + '-' + current.id }; o.push(r); write('hub.demo.opens', o); }
       return r.code;
     },
+    async confirmTake(id, how) { await this._mark(id, current.id); return true; },
     async _mark(id, u) { const t = read(T, {}); t[u] = [...new Set([...(t[u] || []), id])]; write(T, t); },
     /* Demo only: pretends the form's Submit script fired. */
     async _submit(code) { const r = read('hub.demo.opens', []).find(x => x.code === code); if (r) await this._mark(r.id, r.u); },

@@ -8,12 +8,13 @@ const gradeText = g => { const a = [...g].sort((x, y) => x - y); return a.length
 function note(text) { const n = $('#notice'); n.textContent = text || ''; n.hidden = !text; }
 
 /* ----- survey banner ----- */
+const fmtTime = t => !t ? '' : /^\d+$/.test(t) ? 'Takes ' + t + (+t === 1 ? ' minute' : ' minutes') : 'Time: ' + t;
 const TAGS = ['Advocacy', 'Arts', 'Business', 'Climate', 'Data Science', 'Education', 'Health', 'Policy', 'School Life', 'Science', 'Sports', 'Technology'];
 function banner(s, actions, extra) {
   const li = el('li');
   const top = el('div', 'top'); top.append(el('span', '', s.class_name || ''), el('span', 'feat', s.featured ? 'Featured' : ''));
   li.append(top, el('h2', '', s.title), el('p', 'by', 'by ' + s.author_name), el('p', 'desc', s.description),
-    el('p', 'when', gradeText(s.grades) + '  |  ' + closes(s.close_date)), el('p', 'meta', s.completion_time ? 'Time: ' + s.completion_time : ''));
+    el('p', 'when', gradeText(s.grades) + '  |  ' + closes(s.close_date)), el('p', 'meta', fmtTime(s.completion_time)));
   const foot = el('div', 'foot'); foot.append(el('span', 'tag', s.tag), actions); li.append(foot);
   if (extra) li.append(...[].concat(extra));
   return li;
@@ -89,7 +90,7 @@ const safeUrl = u => (/^https:\/\//.test(u) || /^about:blank/.test(u)) ? u : '#'
 const embedUrl = u => { try { const x = new URL(u); if (x.hostname === 'docs.google.com' && /viewform/.test(x.pathname)) x.searchParams.set('embedded', 'true'); return x.href; } catch (e) { return u; } };
 
 async function openSurvey(s) {
-  if (!s.tracked) {
+  if (s.tracked === false) {
     // Older surveys without tracking: open in a new tab and count it right away, like before.
     const w = window.open('about:blank', '_blank'); if (w) w.opener = null;
     try { await db.startTake(s.id); } catch (e) { if (w) w.close(); note('Could not open that survey. Try again.'); scrollTo(0, 0); return; }
@@ -98,28 +99,46 @@ async function openSurvey(s) {
   }
   let code;
   try { code = await db.startTake(s.id); } catch (e) { note('Could not open that survey. Try again.'); scrollTo(0, 0); return; }
-  viewing = { s, url: safeUrl(String(s.link).replace('HUBCODE', encodeURIComponent(code || ''))) };
+  viewing = { s, url: safeUrl(String(s.link)) };
   note(''); location.hash = '#take'; if (currentPage() === 'take') show();
 }
+
+/* The form is shown in an iframe. Google loads the form once, and loads a new page when Submit is pressed.
+   We cannot read inside the frame, but we can count those loads. The second one means it was submitted. */
+let loads = 0, openedAt = 0, confirming = false, confirmTimer = null;
+async function confirmNow(how) {
+  if (!viewing || confirming) return false;
+  confirming = true;
+  try {
+    const ok = await db.confirmTake(viewing.s.id, how);
+    if (!ok) return false;
+    clearTimeout(confirmTimer); const v = viewing; v.s.taken = true; doneItems = null; if (browseItems) writeCache(browseItems);
+    const f = $('#take-frame'); f.hidden = true; f.src = 'about:blank'; f.dataset.url = ''; $('#take-fallback').hidden = true;
+    const n = $('#take-note'); n.className = 'intro ok'; n.textContent = 'Your response was submitted. Thank you.';
+    return true;
+  } catch (e) { return false; } finally { confirming = false; }
+}
+$('#take-frame').addEventListener('load', () => {
+  const f = $('#take-frame'); if (!f.dataset.url || !viewing) return;
+  loads++;
+  if (loads < 2) return;
+  const wait = Math.max(0, 8500 - (Date.now() - openedAt));   // the server wants a few seconds to have passed
+  clearTimeout(confirmTimer); confirmTimer = setTimeout(() => confirmNow('embed'), wait);
+});
+$('#take-self').addEventListener('click', async () => {
+  const m = $('#take-selfmsg'); m.textContent = '';
+  if (!(await confirmNow('self'))) m.textContent = 'Give it a minute after opening the form, then press the button again.';
+});
 
 function showTake() {
   const v = viewing, f = $('#take-frame');
   $('#take-title').textContent = v.s.title;
-  const n = $('#take-note'); n.className = 'intro'; n.textContent = 'This counts as taken only after you press Submit on the form. Leave the Hub code answer as it is.';
-  f.hidden = false; $('#take-fallback').hidden = false;
-  if (f.dataset.url !== v.url) { f.dataset.url = v.url; f.src = embedUrl(v.url); }
+  const n = $('#take-note'); n.className = 'intro'; n.textContent = 'Fill out the form below and press Submit. It counts as taken once the form says your response was recorded.';
+  f.hidden = false; $('#take-fallback').hidden = false; $('#take-selfmsg').textContent = '';
   $('#take-newtab').href = v.url;
-  clearInterval(viewTimer);
-  viewTimer = setInterval(async () => {
-    try {
-      if (!(await db.takenIds()).includes(v.s.id)) return;
-      clearInterval(viewTimer); v.s.taken = true; doneItems = null; if (browseItems) writeCache(browseItems);
-      f.hidden = true; f.src = 'about:blank'; f.dataset.url = ''; $('#take-fallback').hidden = true;
-      n.className = 'intro ok'; n.textContent = 'Your response was submitted. Thank you.';
-    } catch (e) {}
-  }, 4000);
+  if (f.dataset.url !== v.url) { loads = 0; openedAt = Date.now(); f.dataset.url = v.url; f.src = embedUrl(v.url); }
 }
-function stopTake() { clearInterval(viewTimer); const f = $('#take-frame'); if (f.dataset.url) { f.src = 'about:blank'; f.dataset.url = ''; } }
+function stopTake() { clearTimeout(confirmTimer); const f = $('#take-frame'); if (f.dataset.url) { f.dataset.url = ''; f.src = 'about:blank'; } }
 $('#take-back').addEventListener('click', () => { viewing = null; location.hash = '#browse'; });
 
 $('#filter-toggle').addEventListener('click', () => {
@@ -155,39 +174,6 @@ function drawDone() {
   }
 }
 
-/* ----- the script teachers paste into their Google Form ----- */
-const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-function trackScript(secret) {
-  const c = window.HUB_CONFIG || {};
-  return `const HUB_URL = '${c.url || 'https://example.supabase.co'}/rest/v1/rpc/record_submission';
-const HUB_KEY = '${c.anonKey || 'demo'}';
-const HUB_SECRET = '${secret}';
-const CODE_TITLE = 'Hub code (leave as is)';
-
-// Run this once. It adds the Hub code question, turns on tracking, and prints your link.
-function setup() {
-  const form = FormApp.getActiveForm();
-  let item = form.getItems(FormApp.ItemType.TEXT).filter(i => i.getTitle() === CODE_TITLE)[0];
-  if (!item) item = form.addTextItem().setTitle(CODE_TITLE).setHelpText('Filled in for you. Please do not change it.');
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('onHubSubmit').forForm(form).onFormSubmit().create();
-  const r = form.createResponse().withItemResponse(item.asTextItem().createResponse('HUBCODE'));
-  Logger.log('Paste this link into the Survey Hub:\n' + r.toPrefilledUrl());
-}
-
-// Runs by itself every time someone presses Submit.
-function onHubSubmit(e) {
-  let code = '';
-  e.response.getItemResponses().forEach(ir => { if (ir.getItem().getTitle() === CODE_TITLE) code = String(ir.getResponse() || ''); });
-  UrlFetchApp.fetch(HUB_URL, { method: 'post', contentType: 'application/json', headers: { apikey: HUB_KEY },
-    payload: JSON.stringify({ p_secret: HUB_SECRET, p_code: code, p_email: e.response.getRespondentEmail() || '' }), muteHttpExceptions: true });
-}
-`;
-}
-async function copyText(t, ta) {
-  try { await navigator.clipboard.writeText(t); return true; } catch (e) { if (ta) { ta.select(); try { return document.execCommand('copy'); } catch (e2) {} } return false; }
-}
-
 /* ----- admin ----- */
 async function renderAdmin() {
   const p = $('#pending'), l = $('#live'); p.textContent = ''; l.textContent = '';
@@ -212,27 +198,22 @@ async function renderAdmin() {
   const info = s => { const pr = s.private || {}, d = el('div', 'admin-info');
     d.append(el('div', '', 'Research question: ' + (pr.research_question || 'none')));
     if ((pr.exclude_emails || []).length) d.append(el('div', '', 'Not sent to: ' + pr.exclude_emails.join(', ')));
-    d.append(el('div', '', s.tracked ? 'Opened by ' + s.opened + ', submitted by ' + s.submitted : 'Not tracked yet. A click counts as taken. Use Edit to set up tracking.'));
+    d.append(el('div', '', 'Opened by ' + s.opened + ', submitted by ' + s.submitted + (s.self ? ' (' + s.self + ' said they finished in a new tab)' : '')));
     return d; };
   const editBtn = (s, li) => { const b = el('button', 'plain', 'Edit'); b.type = 'button'; b.addEventListener('click', () => {
     const open = li.querySelector('.edit'); if (open) { open.remove(); return; }
-    const pr = s.private || {}, secret = pr.secret || randomHex();
     const f = el('form', 'edit');
     const field = (label, node) => { f.append(el('label', '', label), node); return node; };
     const inp = (v, max) => { const i = el('input'); i.value = v || ''; i.maxLength = max; return i; };
-    const cls = field('Class', inp(s.class_name, 30)), time = field('Time', inp(s.completion_time, 20));
+    const cls = field('Class', inp(s.class_name, 30));
+    const time = field('Minutes', inp(s.completion_time, 3)); time.type = 'number'; time.min = 1; time.max = 180;
     const tag = el('select'); for (const t of [...new Set([...TAGS, s.tag])]) { const o = el('option', '', t); o.value = t; tag.append(o); } tag.value = s.tag; field('Tag', tag);
-    const link = field('Link (needs HUBCODE for tracking)', inp(s.link, 300));
-    const ta = el('textarea'); ta.readOnly = true; ta.rows = 4; ta.value = trackScript(secret); ta.style.font = '11px monospace';
-    const cp = el('button', 'plain', 'Copy tracking script'); cp.type = 'button';
-    cp.addEventListener('click', async () => { cp.textContent = (await copyText(ta.value, ta)) ? 'Copied' : 'Select and copy it'; });
-    f.append(el('label', '', 'Tracking script for this survey'), ta, cp);
+    const link = field('Link', inp(s.link, 300));
     const row = el('div', 'row'), save = el('button', '', 'Save'), cancel = el('button', 'plain', 'Cancel'); save.type = 'submit'; cancel.type = 'button';
     cancel.addEventListener('click', () => f.remove()); row.append(save, cancel); f.append(row);
     f.addEventListener('submit', async e => {
       e.preventDefault(); save.disabled = true;
-      const tracked = /HUBCODE/.test(link.value);
-      try { await db.update(s.id, { class_name: cls.value.trim(), completion_time: time.value.trim(), tag: tag.value, link: link.value.trim(), tracked }, tracked || !pr.secret ? { secret } : null); note(''); browseItems = null; renderAdmin(); }
+      try { await db.update(s.id, { class_name: cls.value.trim(), completion_time: time.value.trim(), tag: tag.value, link: link.value.trim() }); note(''); browseItems = null; renderAdmin(); }
       catch (err) { save.disabled = false; fail('That did not save.'); }
     });
     li.append(f);
@@ -359,13 +340,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 
 /* ----- upload form ----- */
 const counter = i => i.value.length + '/' + i.maxLength + (i.value.length < i.minLength ? ', at least ' + i.minLength : '');
-const FIELDS = ['title', 'name', 'desc', 'class', 'time', 'rq'];
+const FIELDS = ['title', 'name', 'desc', 'class', 'rq'];
 for (const f of FIELDS) { const i = $('#f-' + f), c = $('#c-' + f); i.addEventListener('input', () => c.textContent = counter(i)); }
 for (const t of TAGS) { const o = el('option', '', t); o.value = t; $('#f-tag').append(o); }
 const resetClose = () => { const c = $('#f-close'); c.min = todayStr(); c.max = inDays(180); c.value = inDays(14); };
 resetClose();
 
-let uploadSecret = randomHex(), teacherFor = null, isTeacher = false, directory = null;
+let teacherFor = null, isTeacher = false, directory = null;
 const excluded = new Map();   // email -> name
 function drawChips() {
   const box = $('#ex-chips'); box.textContent = '';
@@ -378,7 +359,8 @@ let sugIdx = -1, sugList = [];
 function drawSuggestions() {
   const ul = $('#ex-sug'), q = $('#f-ex').value.trim().toLowerCase(); ul.textContent = ''; sugIdx = -1;
   if (!q || !directory) { ul.hidden = true; $('#f-ex').setAttribute('aria-expanded', 'false'); return; }
-  sugList = directory.filter(d => !excluded.has(d.email) && (d.name.toLowerCase().includes(q) || d.email.split('@')[0].includes(q))).slice(0, 8);
+  const rank = d => { const u = d.email.split('@')[0], n = d.name.toLowerCase(); return u.startsWith(q) ? 0 : n.startsWith(q) || n.split(' ').some(w => w.startsWith(q)) ? 1 : u.includes(q) || n.includes(q) ? 2 : 9; };
+  sugList = directory.filter(d => !excluded.has(d.email)).map(d => [rank(d), d]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].email.localeCompare(b[1].email)).slice(0, 3).map(x => x[1]);
   for (const d of sugList) { const li = el('li', '', d.name); li.append(el('small', '', d.email.split('@')[0])); li.setAttribute('role', 'option');
     li.addEventListener('mousedown', e => { e.preventDefault(); pickStudent(d); }); ul.append(li); }
   ul.hidden = !sugList.length; $('#f-ex').setAttribute('aria-expanded', String(!ul.hidden));
@@ -394,18 +376,12 @@ $('#f-ex').addEventListener('keydown', e => {
   else if (e.key === 'Escape') $('#ex-sug').hidden = true;
 });
 async function setupUpload() {
-  $('#script').value = trackScript(uploadSecret);
   const u = db.user(); if (!u) return;
   if (teacherFor !== u.id) { teacherFor = u.id; try { isTeacher = await db.isTeacher(); } catch (e) { isTeacher = false; } }
   $('#rq-wrap').hidden = isTeacher; $('#f-rq').required = !isTeacher;
   $('#ex-wrap').hidden = !isTeacher;
   if (isTeacher && !directory) { try { directory = await db.directory(); } catch (e) { directory = []; } }
 }
-$('#copy-script').addEventListener('click', async () => {
-  const ok = await copyText($('#script').value, $('#script')); $('#copy-msg').textContent = ok ? 'Copied.' : 'Select the text and copy it.';
-  setTimeout(() => { $('#copy-msg').textContent = ''; }, 3000);
-});
-
 let msgTimer;
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
@@ -414,14 +390,14 @@ $('#form').addEventListener('submit', async e => {
   const link = $('#f-link').value.trim();
   if (!grades.length) { msg.textContent = 'Pick at least one grade.'; return; }
   if (!/^https:\/\//.test(link)) { msg.textContent = 'The link must start with https://'; return; }
-  if (!link.includes('HUBCODE')) { msg.textContent = 'Use the link printed by the setup step. It has HUBCODE in it. Without it we cannot count submissions.'; return; }
+  if (!/^\d{1,3}$/.test($('#f-time').value) || +$('#f-time').value < 1) { msg.textContent = 'Minutes must be a whole number, like 3.'; return; }
   const exclude = isTeacher ? [...excluded.keys()] : [];
   try {
     await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value,
-      class_name: $('#f-class').value.trim(), completion_time: $('#f-time').value.trim(), close_date: $('#f-close').value, grades, link, tracked: true, secret: uploadSecret,
+      class_name: $('#f-class').value.trim(), completion_time: $('#f-time').value.trim(), close_date: $('#f-close').value, grades, link,
       research_question: isTeacher ? '' : $('#f-rq').value.trim(), exclude });
   } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
-  e.target.reset(); excluded.clear(); drawChips(); resetClose(); uploadSecret = randomHex(); $('#script').value = trackScript(uploadSecret);
+  e.target.reset(); excluded.clear(); drawChips(); resetClose();
   for (const f of FIELDS) $('#c-' + f).textContent = counter($('#f-' + f));
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
   clearTimeout(msgTimer); msgTimer = setTimeout(() => { msg.textContent = ''; }, 5000);

@@ -6,7 +6,7 @@
 <title>Franklin Survey Hub</title>
 <link rel="preconnect" href="https://fqxwohblurfjzhwhcjcd.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261215b">
+<link rel="stylesheet" href="style.css?v=20261215c">
 </head>
 <body class="loading">
 <header>
@@ -70,8 +70,12 @@
       <h2 id="take-title"></h2>
     </div>
     <p id="take-note" class="intro"></p>
-    <iframe id="take-frame" title="Survey form" referrerpolicy="no-referrer"></iframe>
-    <p class="intro" id="take-fallback">Form not showing, or asking you to sign in? <a id="take-newtab" href="#" target="_blank" rel="noopener">Open it in a new tab</a>. It still counts after you press Submit.</p>
+    <iframe id="take-frame" title="Survey form"></iframe>
+    <div id="take-fallback" class="fallback">
+      <p class="intro">Form blank, or asking you to sign in? Some forms are limited to Google accounts and cannot load here. <a id="take-newtab" href="#" target="_blank" rel="noopener">Open it in a new tab</a>, then come back and press the button.</p>
+      <button type="button" class="plain" id="take-self">I finished it in the new tab</button>
+      <p id="take-selfmsg" class="hint" role="status"></p>
+    </div>
   </section>
 
   <section id="done" hidden>
@@ -93,8 +97,8 @@
       <label for="f-class">Class this survey is for <span class="count" id="c-class">0/30, at least 2</span></label>
       <input id="f-class" minlength="2" maxlength="30" required>
 
-      <label for="f-time">How long it takes <span class="count" id="c-time">0/20, at least 2</span></label>
-      <input id="f-time" minlength="2" maxlength="20" placeholder="About 5 minutes" required>
+      <label for="f-time">Minutes it takes <span class="count">whole number, like 3</span></label>
+      <input id="f-time" type="number" min="1" max="180" step="1" inputmode="numeric" placeholder="3" required>
 
       <label for="f-tag">Tag</label>
       <select id="f-tag" required><option value="">Pick one</option></select>
@@ -126,21 +130,7 @@
         <p class="hint">These students will not see the survey and will not get the email.</p>
       </div>
 
-      <div class="trackbox">
-        <h3>Count only real submissions</h3>
-        <p class="hint">A survey counts as taken only after the student presses Submit on your form. This takes about a minute and is done once per form.</p>
-        <ol>
-          <li>Copy the script below.</li>
-          <li>Open your Google Form, then the three dots menu, then Apps Script. Delete what is there and paste the script.</li>
-          <li>Pick <b>setup</b> in the function menu and press Run. Allow access when Google asks.</li>
-          <li>Open <b>Execution log</b>. Copy the long link it prints and paste it below.</li>
-        </ol>
-        <textarea id="script" readonly rows="5" aria-label="Script to paste into Apps Script"></textarea>
-        <button type="button" class="plain" id="copy-script">Copy script</button>
-        <span id="copy-msg" class="hint" role="status"></span>
-      </div>
-
-      <label for="f-link">Link from the setup step <span class="count">contains HUBCODE</span></label>
+      <label for="f-link">Link to your survey <span class="count">the Google Form link, anyone with the link can answer</span></label>
       <input id="f-link" type="url" maxlength="300" placeholder="https://" required>
 
       <button type="submit">Upload</button>
@@ -159,8 +149,8 @@
 <footer>Made by Atharva Agaskar</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261215b"></script>
-<script src="db.js?v=20261215b"></script>
-<script src="app.js?v=20261215b"></script>
+<script src="config.js?v=20261215c"></script>
+<script src="db.js?v=20261215c"></script>
+<script src="app.js?v=20261215c"></script>
 </body>
 </html>
