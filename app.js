@@ -173,7 +173,7 @@ function drawForm(v, m) {
     let r; try { r = await db.formSubmit(v.s.id, fields, path); } catch (e2) { r = { ok: false }; }
     if (r && r.ok) { finish(); scrollTo(0, 0); return; }
     next.disabled = false; refresh();
-    err.textContent = 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.';
+    err.textContent = (db.isAdmin() && r && r.detail ? '[admin] Google said ' + r.detail.status + (r.detail.required ? ', required question missing' : '') + '. ' : '') + 'Google did not accept those answers. Check that every required question is answered and try again. If it keeps happening, tell the survey owner.';
   };
   refresh();
 }

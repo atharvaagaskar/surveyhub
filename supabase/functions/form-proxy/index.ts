@@ -84,12 +84,15 @@ Deno.serve(async (req) => {
       const path = (Array.isArray(body.path) ? body.path : [0]).map((x: unknown) => Number(x) | 0).join(",");
       params.set("fvv", "1"); params.set("pageHistory", path); params.set("fbzx", form.fbzx);
       params.set("partialResponse", `[null,null,"${form.fbzx}"]`);
-      const action = form.url.replace(/\/viewform.*$/, "/formResponse");
-      const res = await fetch(action, { method: "POST", redirect: "follow", body: params,
-        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA, "Referer": form.url } });
+      // Some links are the form's edit address. The page data holds the real public address ("e/1FAIp...").
+      const pub = typeof form.d?.[14] === "string" && /^e\/[\w-]+$/.test(form.d[14]) ? `https://docs.google.com/forms/${form.d[14]}` : form.url.replace(/\/viewform.*$/, "");
+      const res = await fetch(`${pub}/formResponse`, { method: "POST", redirect: "follow", body: params,
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA, "Referer": `${pub}/viewform` } });
       const text = await res.text();
-      const recorded = res.ok && /Your response has been recorded|freebirdFormviewerViewResponseConfirmationMessage|Submit another response/i.test(text);
-      if (!recorded) return json({ ok: false, reason: "rejected" });
+      // Google answers 200 with its confirmation page when the response is saved, and 400 when something was wrong.
+      const complained = /This is a required question|freebirdFormviewerViewItemsItemErrorMessage/i.test(text);
+      const recorded = res.ok && !complained;
+      if (!recorded) return json({ ok: false, reason: "rejected", detail: { status: res.status, required: complained, url: res.url.slice(0, 90) } });
       const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       await admin.from("takes").upsert({ survey_id: s.id, user_id: user.id }, { onConflict: "survey_id,user_id", ignoreDuplicates: true });
       await admin.from("opens").update({ submitted_at: new Date().toISOString(), method: "form" }).eq("survey_id", s.id).eq("user_id", user.id).is("submitted_at", null);
