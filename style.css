@@ -128,3 +128,14 @@ select{font:inherit;padding:8px;border:1px solid #1a1a1a;border-radius:0;backgro
 .done-tag{color:#555;padding:7px 11px;border:1px solid #bbb;background:#f1f1f1;font-size:14px}
 #rq-wrap,#ex-wrap{padding-top:16px}
 #rq-wrap label,#ex-wrap label{margin-top:0}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.chips:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #999;padding:2px 4px 2px 8px;font-size:14px}
+.chip button{background:none;color:#11314D;padding:0 4px;font-size:16px;line-height:1}
+.chip button:hover{background:none;color:#000}
+.sugwrap{position:relative}
+.sug{list-style:none;margin:0;padding:0;position:absolute;left:0;right:0;top:100%;background:#fff;border:1px solid #1a1a1a;border-top:0;max-height:240px;overflow:auto;z-index:5}
+.sug li{padding:7px 10px;cursor:pointer;font-size:15px;border:0;display:block}
+.sug li small{color:#666;margin-left:6px}
+.sug li.on,.sug li:hover{background:#eef2f6}

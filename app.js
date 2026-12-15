@@ -365,13 +365,41 @@ for (const t of TAGS) { const o = el('option', '', t); o.value = t; $('#f-tag').
 const resetClose = () => { const c = $('#f-close'); c.min = todayStr(); c.max = inDays(180); c.value = inDays(14); };
 resetClose();
 
-let uploadSecret = randomHex(), teacherFor = null, isTeacher = false;
+let uploadSecret = randomHex(), teacherFor = null, isTeacher = false, directory = null;
+const excluded = new Map();   // email -> name
+function drawChips() {
+  const box = $('#ex-chips'); box.textContent = '';
+  for (const [email, name] of excluded) {
+    const c = el('span', 'chip', name || email); const x = el('button', '', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + (name || email));
+    x.addEventListener('click', () => { excluded.delete(email); drawChips(); }); c.append(x); box.append(c);
+  }
+}
+let sugIdx = -1, sugList = [];
+function drawSuggestions() {
+  const ul = $('#ex-sug'), q = $('#f-ex').value.trim().toLowerCase(); ul.textContent = ''; sugIdx = -1;
+  if (!q || !directory) { ul.hidden = true; $('#f-ex').setAttribute('aria-expanded', 'false'); return; }
+  sugList = directory.filter(d => !excluded.has(d.email) && (d.name.toLowerCase().includes(q) || d.email.split('@')[0].includes(q))).slice(0, 8);
+  for (const d of sugList) { const li = el('li', '', d.name); li.append(el('small', '', d.email.split('@')[0])); li.setAttribute('role', 'option');
+    li.addEventListener('mousedown', e => { e.preventDefault(); pickStudent(d); }); ul.append(li); }
+  ul.hidden = !sugList.length; $('#f-ex').setAttribute('aria-expanded', String(!ul.hidden));
+}
+function pickStudent(d) { excluded.set(d.email, d.name); $('#f-ex').value = ''; drawChips(); drawSuggestions(); }
+$('#f-ex').addEventListener('input', drawSuggestions);
+$('#f-ex').addEventListener('blur', () => { $('#ex-sug').hidden = true; });
+$('#f-ex').addEventListener('keydown', e => {
+  const items = [...$('#ex-sug').children];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!items.length) return; e.preventDefault(); sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((li, i) => li.classList.toggle('on', i === sugIdx)); }
+  else if (e.key === 'Enter') { e.preventDefault(); const d = sugList[sugIdx >= 0 ? sugIdx : 0]; if (d && items.length) pickStudent(d); }
+  else if (e.key === 'Backspace' && !e.target.value && excluded.size) { excluded.delete([...excluded.keys()].pop()); drawChips(); }
+  else if (e.key === 'Escape') $('#ex-sug').hidden = true;
+});
 async function setupUpload() {
   $('#script').value = trackScript(uploadSecret);
   const u = db.user(); if (!u) return;
   if (teacherFor !== u.id) { teacherFor = u.id; try { isTeacher = await db.isTeacher(); } catch (e) { isTeacher = false; } }
   $('#rq-wrap').hidden = isTeacher; $('#f-rq').required = !isTeacher;
   $('#ex-wrap').hidden = !isTeacher;
+  if (isTeacher && !directory) { try { directory = await db.directory(); } catch (e) { directory = []; } }
 }
 $('#copy-script').addEventListener('click', async () => {
   const ok = await copyText($('#script').value, $('#script')); $('#copy-msg').textContent = ok ? 'Copied.' : 'Select the text and copy it.';
@@ -387,13 +415,13 @@ $('#form').addEventListener('submit', async e => {
   if (!grades.length) { msg.textContent = 'Pick at least one grade.'; return; }
   if (!/^https:\/\//.test(link)) { msg.textContent = 'The link must start with https://'; return; }
   if (!link.includes('HUBCODE')) { msg.textContent = 'Use the link printed by the setup step. It has HUBCODE in it. Without it we cannot count submissions.'; return; }
-  const exclude = isTeacher ? $('#f-ex').value.split(/[,\s]+/).map(x => x.trim().split('@')[0].toLowerCase()).filter(Boolean).map(x => x + DOMAIN) : [];
+  const exclude = isTeacher ? [...excluded.keys()] : [];
   try {
     await db.add({ title: $('#f-title').value.trim(), author_name: $('#f-name').value.trim(), description: $('#f-desc').value.trim(), tag: $('#f-tag').value,
       class_name: $('#f-class').value.trim(), completion_time: $('#f-time').value.trim(), close_date: $('#f-close').value, grades, link, tracked: true, secret: uploadSecret,
       research_question: isTeacher ? '' : $('#f-rq').value.trim(), exclude });
   } catch (err) { msg.textContent = 'Could not upload. Make sure you are signed in and try again.'; return; }
-  e.target.reset(); resetClose(); uploadSecret = randomHex(); $('#script').value = trackScript(uploadSecret);
+  e.target.reset(); excluded.clear(); drawChips(); resetClose(); uploadSecret = randomHex(); $('#script').value = trackScript(uploadSecret);
   for (const f of FIELDS) $('#c-' + f).textContent = counter($('#f-' + f));
   msg.textContent = 'Thanks. A teacher will approve your survey before it shows up.';
   clearTimeout(msgTimer); msgTimer = setTimeout(() => { msg.textContent = ''; }, 5000);

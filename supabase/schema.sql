@@ -242,3 +242,12 @@ grant select on public.takes to authenticated;
 grant insert on public.survey_private to authenticated;
 drop policy if exists "admin adds private" on public.survey_private;
 create policy "admin adds private" on public.survey_private for insert to authenticated with check ( public.is_admin() );
+
+-- Teacher and student lists. The data is loaded in Supabase directly and is not stored in this repo.
+alter table public.teachers add column if not exists name text not null default '';
+create table if not exists public.students (email text primary key, name text not null);
+alter table public.students enable row level security;
+create or replace function public.student_directory() returns table (name text, email text)
+language sql stable security definer set search_path = public as $f$
+  select s.name, s.email from public.students s where public.is_teacher() order by s.name
+$f$;

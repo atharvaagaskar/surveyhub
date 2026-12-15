@@ -61,6 +61,7 @@ function supabaseDb(cfg) {
     },
     async takenIds() { const { data, error } = await sb.from('takes').select('survey_id'); if (error) throw error; return data.map(r => r.survey_id); },
     async isTeacher() { if (!current) return false; const { data } = await sb.rpc('is_teacher'); return !!data; },
+    async directory() { const { data, error } = await sb.rpc('student_directory'); if (error) throw error; return data || []; },
     async add(s) { const { error } = await sb.rpc('add_survey', { p: s }); if (error) throw error; },
     /* Returns the one-time code for the form, or null when this survey is not set up for tracking. */
     async startTake(id) { const { data, error } = await sb.rpc('start_take', { sid: id }); if (error) throw error; return data; },
@@ -130,6 +131,7 @@ function demoDb() {
     },
     async takenIds() { return read(T, {})[current ? current.id : ''] || []; },
     async isTeacher() { return !!current && (current.email === ADMIN_EMAIL || current.email.startsWith('teacher')); },
+    async directory() { return [{ name: 'Maya Faktorovich', email: '2028mfaktorovich@franklinjc.org' }, { name: 'Maya Sabag', email: '2028msabag@franklinjc.org' }, { name: 'Max Bacon', email: '2030mbacon@franklinjc.org' }]; },
     async add(s) { const { secret, research_question, exclude, ...row } = s; write(K, [{ ...row, id: Date.now(), status: 'pending', featured: false, created_at: Date.now(), private: { research_question: research_question || '', exclude_emails: exclude || [], secret } }, ...all()]); },
     async startTake(id) {
       const s = all().find(x => x.id === id);

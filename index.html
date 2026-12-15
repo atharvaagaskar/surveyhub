@@ -6,7 +6,7 @@
 <title>Franklin Survey Hub</title>
 <link rel="preconnect" href="https://fqxwohblurfjzhwhcjcd.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261215a">
+<link rel="stylesheet" href="style.css?v=20261215b">
 </head>
 <body class="loading">
 <header>
@@ -118,9 +118,12 @@
 
       <div id="ex-wrap" hidden>
         <label for="f-ex">Do not send to <span class="count">teachers only</span></label>
-        <input id="f-ex" list="students" placeholder="usernames separated by commas">
-        <datalist id="students"></datalist>
-        <p class="hint">These students will not see the survey and will not get the email. Type only the part before @franklinjc.org.</p>
+        <div id="ex-chips" class="chips"></div>
+        <div class="sugwrap">
+          <input id="f-ex" placeholder="Start typing a name or username" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ex-sug">
+          <ul id="ex-sug" class="sug" role="listbox" hidden></ul>
+        </div>
+        <p class="hint">These students will not see the survey and will not get the email.</p>
       </div>
 
       <div class="trackbox">
@@ -156,8 +159,8 @@
 <footer>Made by Atharva Agaskar</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=20261215a"></script>
-<script src="db.js?v=20261215a"></script>
-<script src="app.js?v=20261215a"></script>
+<script src="config.js?v=20261215b"></script>
+<script src="db.js?v=20261215b"></script>
+<script src="app.js?v=20261215b"></script>
 </body>
 </html>
